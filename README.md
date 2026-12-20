@@ -1,1 +1,46 @@
-# desktop-policy-manager
+# Desktop Policy Manager
+
+A Windows desktop tool for administrators who need to set or restore individual restrictions on a signed-in user's profile. Built with C# and Windows Forms for Windows x64 and .NET Framework 4.8.
+
+**Status** — 1.0 release candidate, unsigned. Windows testing and signing approval are pending. This app changes the Windows registry with administrator privileges. Test on a designated non-production PC before deployment.
+
+## Controls
+
+- Desktop and Explorer context menus, desktop icons, wallpaper controls and theme changes
+- Windows-key shortcuts, taskbar menus, Run and recent documents
+- Control Panel and Settings, Explorer Folder Options and network-drive menu commands
+
+These are per-user preferences and restrictions. They do not enforce kiosk isolation. Availability varies by Windows edition and build. Verify the actual effect after signing in again.
+
+## Build and check
+
+From the repository root, use a Windows development machine with .NET SDK 10 and the .NET Framework 4.8 targeting pack.
+
+```text
+dotnet run --project tests/Checks.csproj -c Release
+dotnet build src/DesktopPolicyManager.csproj -c Release
+```
+
+The checks exercise the transition rules without writing to Windows settings. The desktop output is in `src/bin/Release/net48`. The GitHub Actions workflow builds unsigned artifacts only. Review code and follow local application-control rules before running. Do not weaken Windows security to run a build.
+
+## Install and use
+
+1. For an approved build, place the EXE and accompanying configuration file in a dedicated administrator-controlled folder. Keep another administrator account available.
+2. Sign in the target user and switch to an administrator. Open the app and select **Reload users**. The running administrator is excluded. Other administrators may still appear.
+3. Check the account name and SID. Select **Enable** for one restriction and read the confirmation before proceeding. Cancel if another tool manages the setting.
+4. Sign the target user out and back in. Save work first. Verify the result and check a second account for unintended changes.
+5. Select **Disable** to restore the saved original state. Protected settings have an unsupported value or no usable backup. Do not change their registry entries manually.
+
+## Recovery and removal
+
+Restore each change, sign in again and verify before deleting the executable. Deleting the program does not restore policies. For a failed operation, stop, refresh and compare the workstation baseline. Do not mix policy managers. This edition uses separate backup storage and cannot undo a legacy edition's changes. Recover from your approved system backup if necessary.
+
+The 64-bit registry location `HKLM\SOFTWARE\OpenDesktopPolicyManager` holds local backup and audit records. OriginalValues stores 10 for absent and 11 for explicit zero under each SID. Keep these records while any changes remain. Follow local retention rules when decommissioning. See [security and privacy](SECURITY.md).
+
+## Code signing policy
+
+No signing provider has approved this project yet. Releases must identify unsigned builds. The repository owner acts as initial maintainer, reviewer and release approver. External changes require maintainer review. Signing requires an explicit release decision and MFA for repository and signing access. See [release procedure](RELEASE.md).
+
+## Licence and support
+
+Apache License 2.0, see [LICENSE](LICENSE). No activation, subscription or seat limit. Anyone may offer optional deployment, operator training and annual support under a separate service agreement. The app continues working if support ends.

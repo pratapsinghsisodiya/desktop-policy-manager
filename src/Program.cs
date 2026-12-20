@@ -1,0 +1,212 @@
+using System;
+using System.Drawing;
+using System.Windows.Forms;
+using System.Security.Principal;
+using Microsoft.Win32;
+using System.Threading;
+using System.Reflection;
+[assembly: AssemblyProduct("Desktop Policy Manager")]
+[assembly: AssemblyDescription("Per-user Windows desktop restrictions and recovery")]
+[assembly: AssemblyFileVersion("1.0.0.0")]
+[assembly: AssemblyTitle("Desktop Policy Manager")]
+[assembly: AssemblyVersion("1.0.0.0")]
+
+namespace DesktopPolicies {
+sealed class Manager : Form {
+    const string BasePath = @"Software\Microsoft\Windows\CurrentVersion\Policies\";
+    const string Store = @"SOFTWARE\OpenDesktopPolicyManager\OriginalValues\";
+    static readonly string[,] Rules = {
+        {"Remove desktop and Explorer right-click menus","NoViewContextMenu"},
+        {"Hide desktop icons and shortcuts","NoDesktop"},
+        {"Disable Windows-key shortcuts","NoWinKeys"},
+        {"Remove taskbar context menus","NoTrayContextMenu"},
+        {"Restrict the Run command","NoRun"},
+        {"Restrict Control Panel and Settings","NoControlPanel"},
+        {"Restrict Explorer Folder Options","NoFolderOptions"},
+        {"Prevent theme changes","NoThemesTab"},
+        {"Restrict the wallpaper settings interface","NoChangingWallPaper"},
+        {"Hide recent documents from Start","NoRecentDocsMenu"},
+        {"Remove network drive mapping commands","NoNetConnectDisconnect"}
+    };
+    sealed class Account {
+        public string Name, Sid;
+        public override string ToString(){return Name+"   ["+Sid+"]";}
+    }
+    readonly ComboBox users = new ComboBox();
+    readonly Label message = new Label();
+    readonly Label[] states = new Label[Rules.GetLength(0)];
+    readonly Button[] actions = new Button[Rules.GetLength(0)];
+    readonly string admin = WindowsIdentity.GetCurrent().User.Value;
+    static string Key(int i) {
+        return BasePath + (Rules[i,1]=="NoChangingWallPaper" ? "ActiveDesktop" : "Explorer");
+    }
+    static RegistryKey Profile(Account a) {
+        if (a==null) throw new InvalidOperationException("Select an account.");
+        RegistryKey k=Registry.Users.OpenSubKey(a.Sid,false);
+        if(k==null) throw new InvalidOperationException("Sign in to the target account, then reload users.");
+        return k;
+    }
+    // -1 absent, 0 disabled, 1 enabled, 2 custom.
+    static int State(RegistryKey root,int i) {
+        using(RegistryKey key=root.OpenSubKey(Key(i),false)){
+            if(key==null) return -1;
+            string n=Rules[i,1];
+            object v=key.GetValue(n,null,RegistryValueOptions.DoNotExpandEnvironmentNames);
+            if(v==null) {
+                foreach(string name in key.GetValueNames())
+                    if(String.Equals(name,n,StringComparison.OrdinalIgnoreCase))return 2;
+                return -1;
+            }
+            if(key.GetValueKind(n)!=RegistryValueKind.DWord || !(v is int)) return 2;
+            int x=(int)v;
+            return x==0 || x==1 ? x : 2;
+        }
+    }
+    static int Backup(Account a,int i){
+        using(RegistryKey b=Registry.LocalMachine.OpenSubKey(Store+a.Sid,false)){
+            if(b==null)return 2;
+            string n=Rules[i,1];
+            object x=b.GetValue(n);
+            if(!(x is int) || b.GetValueKind(n)!=RegistryValueKind.DWord)return 2;
+            return (int)x==10 ? -1 : ((int)x==11 ? 0 : 2);
+        }
+    }
+    static void Write(Account a,int i,int before,int original){
+        string n=Rules[i,1];
+        int after=Transition.Next(before,original);
+        using(RegistryKey root=Profile(a)){
+            if(State(root,i)!=before || Backup(a,i)!=original)
+                throw new InvalidOperationException("The setting changed. Review it again.");
+            using(RegistryKey store=Registry.LocalMachine.CreateSubKey(Store+a.Sid)){
+                if(after==1){
+                    store.SetValue(n,before==-1 ? 10 : 11,RegistryValueKind.DWord);
+                    store.Flush();
+                    if(Backup(a,i)!=before)throw new InvalidOperationException("Backup verification failed.");
+                }
+                using(RegistryKey writable=Registry.Users.OpenSubKey(a.Sid,true)){
+                    if(writable==null || State(writable,i)!=before)
+                        throw new InvalidOperationException("Profile or policy changed. Reload users.");
+                    using(RegistryKey target=writable.CreateSubKey(Key(i))){
+                        if(after==-1)target.DeleteValue(n,false);
+                        else target.SetValue(n,after,RegistryValueKind.DWord);
+                        target.Flush();
+                    }
+                }
+                if(State(root,i)!=after)throw new InvalidOperationException("Could not verify the new value.");
+                if(after!=1)store.DeleteValue(n,false);
+            }
+        }
+    }
+    Label Caption(string text,int x,int y,int w,bool bold){
+        Label l=new Label();l.Text=text;l.SetBounds(x,y,w,30);
+        if(bold)l.Font=new Font(Font,FontStyle.Bold);
+        Controls.Add(l);return l;
+    }
+    Button MakeButton(string text,int x,int y,int w){
+        Button b=new Button();b.Text=text;b.SetBounds(x,y,w,32);
+        b.FlatStyle=FlatStyle.Flat;b.FlatAppearance.BorderColor=Color.Silver;
+        b.BackColor=Color.White;Controls.Add(b);return b;
+    }
+    Manager(){
+        Text="Desktop Policy Manager 1.0";
+        Font=new Font("Segoe UI",10);BackColor=Color.FromArgb(245,248,251);
+        StartPosition=FormStartPosition.CenterScreen;ClientSize=new Size(850,645);
+        AutoScroll=true;AutoScaleMode=AutoScaleMode.Dpi;
+        Caption("Desktop Policy Manager",20,14,490,true).Font=new Font(Font.FontFamily,16,FontStyle.Bold);
+        Caption("Version 1.0",550,20,115,false);
+        MakeButton("Reload users",680,12,144).Click+=delegate{LoadUsers();};
+        Caption("Target user",20,61,110,true);
+        users.DropDownStyle=ComboBoxStyle.DropDownList;users.SetBounds(136,57,688,33);Controls.Add(users);
+        Caption("Restriction",20,105,430,true);Caption("Registry status",475,105,180,true);
+        Caption("Action",680,105,140,true);
+        for(int i=0;i<actions.Length;i++){
+            int row=i, y=135+38*i;
+            Caption(Rules[i,0],20,y+5,450,false);
+            states[i]=Caption("-",475,y+5,196,false);
+            actions[i]=MakeButton("-",680,y,144);
+            actions[i].Click+=delegate{Change(row);};
+        }
+        message.SetBounds(20,564,810,44);message.ForeColor=Color.DarkSlateGray;Controls.Add(message);
+        Caption("Sign out of the target account and back in to check the effect. Company policies may override these settings.",20,610,810,false).Font=new Font(Font.FontFamily,9);
+        users.SelectedIndexChanged+=delegate{UpdateRows();};
+        LoadUsers();
+    }
+    void LoadUsers(){
+        users.Items.Clear();
+        foreach(string sid in Registry.Users.GetSubKeyNames()){
+            if(!sid.StartsWith("S-1-5-21-") && !sid.StartsWith("S-1-12-1-"))continue;
+            if(sid.Contains("_") || sid==admin)continue;
+            try{
+                SecurityIdentifier id=new SecurityIdentifier(sid);
+                string name=id.Translate(typeof(NTAccount)).Value;
+                users.Items.Add(new Account{Name=name,Sid=sid});
+            }catch(IdentityNotMappedException){}catch(ArgumentException){}
+        }
+        users.SelectedIndex=-1;UpdateRows();
+    }
+    void ResetRows(){
+        for(int i=0;i<actions.Length;i++){
+            actions[i].Enabled=false;actions[i].Text="-";actions[i].Tag=null;
+            states[i].Text="-";actions[i].BackColor=Color.White;actions[i].ForeColor=Color.Black;
+        }
+    }
+    void UpdateRows(){
+        ResetRows();
+        Account a=users.SelectedItem as Account;
+        message.Text="Select a signed-in user. The administrator running this app is excluded.";
+        if(a==null)return;
+        try{
+            using(RegistryKey root=Profile(a)){
+                for(int i=0;i<actions.Length;i++){
+                    int s=State(root,i), old=Backup(a,i);
+                    bool can=Transition.Allowed(s,old);
+                    states[i].Text=s==-1?"Not configured":s==0?"Disabled":s==1?"Enabled":"Custom";
+                    Button b=actions[i];b.Tag=new int[]{s,old};
+                    b.Text=can?(s==1?"Disable":"Enable"):"Protected";b.Enabled=can;
+                    if(can){b.BackColor=s==1?Color.FromArgb(141,60,37):Color.FromArgb(22,88,147);b.ForeColor=Color.White;}
+                }
+            }
+            message.Text="Disable restores the original setting. Pre-existing restrictions without a backup from this edition are protected.";
+        }catch(Exception e){ResetRows();message.Text=e.Message;}
+    }
+    static void Record(Account a,int i,int old,string outcome){
+        using(RegistryKey log=Registry.LocalMachine.CreateSubKey(@"SOFTWARE\OpenDesktopPolicyManager\Audit")){
+            string actor=WindowsIdentity.GetCurrent().User.Value;
+            string id=DateTime.UtcNow.ToString("yyyyMMddHHmmssfffffff")+"-"+Guid.NewGuid().ToString("N");
+            log.SetValue(id,"1.0 | "+actor+" | "+a.Sid+" | "+Rules[i,1]+" | "+old+" | "+outcome);
+            log.Flush();
+        }
+    }
+    void Change(int i){
+        Account a=users.SelectedItem as Account;
+        int[] snapshot=actions[i].Tag as int[];
+        if(a==null || a.Sid==admin || snapshot==null || !actions[i].Enabled)return;
+        string prompt=actions[i].Text+" this restriction?\r\n\r\n"+Rules[i,0]+"\r\n\r\n"+a;
+        prompt+="\r\n\r\nRegistry value: "+Rules[i,1]+"\r\nAfter change: "+(snapshot[0]!=1?"Enabled":snapshot[1]==0?"Disabled":"Not configured");
+        if(MessageBox.Show(this,prompt,"Confirm policy change",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+        try{
+            Record(a,i,snapshot[0],"Requested "+actions[i].Text);
+            try { Write(a,i,snapshot[0],snapshot[1]); }
+            catch(Exception) {
+                try { Record(a,i,snapshot[0],"Error - verify current state"); }catch(Exception){}
+                throw;
+            }
+            try { Record(a,i,snapshot[0],"Verified "+actions[i].Text); }
+            catch(Exception){throw new InvalidOperationException("Change verified, but could not save the final audit entry.");}
+            UpdateRows();
+            if(actions[i].Tag!=null)message.Text="Verified for "+a.Name+" | "+Rules[i,0]+" | "+states[i].Text;
+        }catch(Exception ex){UpdateRows();MessageBox.Show(this,ex.Message+"\r\nCheck the refreshed status before retrying.","Policy change",MessageBoxButtons.OK,MessageBoxIcon.Warning);}
+    }
+    [STAThread] static void Main(){
+        Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
+        try{
+            bool first;
+            using(Mutex guard=new Mutex(true,@"Global\DesktopPolicyManager_v1",out first)){
+                if(!first){MessageBox.Show("Close the other policy manager first.");return;}
+                if(!new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator)){MessageBox.Show("Administrator access required.");return;}
+                Application.Run(new Manager());
+            }
+        }catch(Exception e){MessageBox.Show(e.Message,"Desktop Policy Manager");}
+    }
+}
+}

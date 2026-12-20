@@ -1,0 +1,26 @@
+name: Windows build and policy checks
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet run --project tests/Checks.csproj -c Release
+      - run: dotnet build src/DesktopPolicyManager.csproj -c Release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DesktopPolicyManager-unsigned-x64
+          path: |
+            src/bin/Release/net48/DesktopPolicyManager.exe
+            src/bin/Release/net48/DesktopPolicyManager.exe.config
+            LICENSE
+            README.md
+          if-no-files-found: error
