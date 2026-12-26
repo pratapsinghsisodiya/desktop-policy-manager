@@ -7,9 +7,9 @@ using System.Threading;
 using System.Reflection;
 [assembly: AssemblyProduct("Desktop Policy Manager")]
 [assembly: AssemblyDescription("Per-user Windows desktop restrictions and recovery")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
+[assembly: AssemblyFileVersion("1.0.1.0")]
 [assembly: AssemblyTitle("Desktop Policy Manager")]
-[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.0.1.0")]
 
 namespace DesktopPolicies {
 sealed class Manager : Form {
@@ -107,27 +107,43 @@ sealed class Manager : Form {
         b.FlatStyle=FlatStyle.Flat;b.FlatAppearance.BorderColor=Color.Silver;
         b.BackColor=Color.White;Controls.Add(b);return b;
     }
+    void ShowGuide(){
+        MessageBox.Show(this,@"1. Sign in to the target account. Switch to an administrator without signing out.
+2. Choose Reload users and check the target name and account ID (SID).
+3. Choose one restriction, check the confirmation and select Yes to proceed.
+4. Save work. Sign the target user out and back in to check the result.
+
+Enable restriction applies the rule in that row to the selected user only.
+Disable & restore turns off that restriction and restores its saved setting.
+For example, disabling the right-click restriction brings back the menus if no other policy blocks them. It leaves the mouse and the account active.
+
+Enabled = the restriction is set.
+Disabled = the restriction is explicitly off.
+Not configured = this user has no value for the rule. Windows uses its defaults or other applicable policies.
+Protected = the app cannot safely change this row. A backup may be missing or the value may be custom. Ask the administrator who manages it.","User guide | Desktop Policy Manager",MessageBoxButtons.OK,MessageBoxIcon.Information);
+    }
     Manager(){
-        Text="Desktop Policy Manager 1.0";
+        Text="Desktop Policy Manager 1.0.1";
         Font=new Font("Segoe UI",10);BackColor=Color.FromArgb(245,248,251);
-        StartPosition=FormStartPosition.CenterScreen;ClientSize=new Size(850,645);
+        StartPosition=FormStartPosition.CenterScreen;ClientSize=new Size(850,700);
         AutoScroll=true;AutoScaleMode=AutoScaleMode.Dpi;
         Caption("Desktop Policy Manager",20,14,490,true).Font=new Font(Font.FontFamily,16,FontStyle.Bold);
-        Caption("Version 1.0",550,20,115,false);
+        MakeButton("&User guide",520,12,144).Click+=delegate{ShowGuide();};
         MakeButton("Reload users",680,12,144).Click+=delegate{LoadUsers();};
         Caption("Target user",20,61,110,true);
         users.DropDownStyle=ComboBoxStyle.DropDownList;users.SetBounds(136,57,688,33);Controls.Add(users);
-        Caption("Restriction",20,105,430,true);Caption("Registry status",475,105,180,true);
-        Caption("Action",680,105,140,true);
+        Caption("Enable applies a restriction. Disable && restore returns that one setting to its previous state for the selected user.",20,98,812,false).Font=new Font(Font.FontFamily,9);
+        Caption("Restriction",20,140,430,true);Caption("Registry status",475,140,180,true);
+        Caption("Action",657,140,140,true);
         for(int i=0;i<actions.Length;i++){
-            int row=i, y=135+38*i;
+            int row=i, y=170+38*i;
             Caption(Rules[i,0],20,y+5,450,false);
-            states[i]=Caption("-",475,y+5,196,false);
-            actions[i]=MakeButton("-",680,y,144);
+            states[i]=Caption("-",475,y+5,178,false);
+            actions[i]=MakeButton("-",657,y,167);
             actions[i].Click+=delegate{Change(row);};
         }
-        message.SetBounds(20,564,810,44);message.ForeColor=Color.DarkSlateGray;Controls.Add(message);
-        Caption("Sign out of the target account and back in to check the effect. Company policies may override these settings.",20,610,810,false).Font=new Font(Font.FontFamily,9);
+        message.SetBounds(20,599,810,44);message.ForeColor=Color.DarkSlateGray;Controls.Add(message);
+        Caption("Sign out of the target account and back in to check the effect. Company policies may override these settings.",20,645,810,false).Font=new Font(Font.FontFamily,9);
         users.SelectedIndexChanged+=delegate{UpdateRows();};
         LoadUsers();
     }
@@ -162,7 +178,7 @@ sealed class Manager : Form {
                     bool can=Transition.Allowed(s,old);
                     states[i].Text=s==-1?"Not configured":s==0?"Disabled":s==1?"Enabled":"Custom";
                     Button b=actions[i];b.Tag=new int[]{s,old};
-                    b.Text=can?(s==1?"Disable":"Enable"):"Protected";b.Enabled=can;
+                    b.Text=can?(s==1?"Disable && restore":"Enable restriction"):"Protected";b.Enabled=can;
                     if(can){b.BackColor=s==1?Color.FromArgb(141,60,37):Color.FromArgb(22,88,147);b.ForeColor=Color.White;}
                 }
             }
@@ -173,7 +189,7 @@ sealed class Manager : Form {
         using(RegistryKey log=Registry.LocalMachine.CreateSubKey(@"SOFTWARE\OpenDesktopPolicyManager\Audit")){
             string actor=WindowsIdentity.GetCurrent().User.Value;
             string id=DateTime.UtcNow.ToString("yyyyMMddHHmmssfffffff")+"-"+Guid.NewGuid().ToString("N");
-            log.SetValue(id,"1.0 | "+actor+" | "+a.Sid+" | "+Rules[i,1]+" | "+old+" | "+outcome);
+            log.SetValue(id,"1.0.1 | "+actor+" | "+a.Sid+" | "+Rules[i,1]+" | "+old+" | "+outcome);
             log.Flush();
         }
     }
@@ -181,17 +197,19 @@ sealed class Manager : Form {
         Account a=users.SelectedItem as Account;
         int[] snapshot=actions[i].Tag as int[];
         if(a==null || a.Sid==admin || snapshot==null || !actions[i].Enabled)return;
-        string prompt=actions[i].Text+" this restriction?\r\n\r\n"+Rules[i,0]+"\r\n\r\n"+a;
+        bool restore=snapshot[0]==1;
+        string prompt=(restore?"Disable this restriction and restore the saved setting?":"Enable this restriction for the selected user?")+"\r\n\r\n"+Rules[i,0]+"\r\n\r\n"+a;
+        prompt+="\r\n\r\n"+(restore?"Only this restriction will be removed. Other policies may still apply.":"Only this row will change. The previous setting will be saved.");
         prompt+="\r\n\r\nRegistry value: "+Rules[i,1]+"\r\nAfter change: "+(snapshot[0]!=1?"Enabled":snapshot[1]==0?"Disabled":"Not configured");
         if(MessageBox.Show(this,prompt,"Confirm policy change",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
         try{
-            Record(a,i,snapshot[0],"Requested "+actions[i].Text);
+            Record(a,i,snapshot[0],"Requested "+(restore?"Disable":"Enable"));
             try { Write(a,i,snapshot[0],snapshot[1]); }
             catch(Exception) {
                 try { Record(a,i,snapshot[0],"Error - verify current state"); }catch(Exception){}
                 throw;
             }
-            try { Record(a,i,snapshot[0],"Verified "+actions[i].Text); }
+            try { Record(a,i,snapshot[0],"Verified "+(restore?"Disable":"Enable")); }
             catch(Exception){throw new InvalidOperationException("Change verified, but could not save the final audit entry.");}
             UpdateRows();
             if(actions[i].Tag!=null)message.Text="Verified for "+a.Name+" | "+Rules[i,0]+" | "+states[i].Text;

@@ -2,7 +2,23 @@
 
 A Windows desktop tool for administrators who need to set or restore individual restrictions on a signed-in user's profile. Built with C# and Windows Forms for Windows x64 and .NET Framework 4.8.
 
-**Status** — 1.0 release candidate, unsigned. Windows testing and signing approval are pending. This app changes the Windows registry with administrator privileges. Test on a designated non-production PC before deployment.
+**Status** — 1.0.1 release candidate, unsigned. Windows testing and signing approval are pending. This app changes the Windows registry with administrator privileges. Test on a designated non-production PC before deployment.
+
+## User guide
+
+1. Sign in to the target account. Switch to an administrator without signing out.  
+2. Choose Reload users and check the target name and account ID (SID).  
+3. Choose one restriction, check the confirmation and select Yes to proceed.  
+4. Save work. Sign the target user out and back in to check the result.  
+  
+Enable restriction applies the rule in that row to the selected user only.  
+Disable & restore turns off that restriction and restores its saved setting.  
+For example, disabling the right-click restriction brings back the menus if no other policy blocks them. It leaves the mouse and the account active.  
+  
+Enabled = the restriction is set.  
+Disabled = the restriction is explicitly off.  
+Not configured = this user has no value for the rule. Windows uses its defaults or other applicable policies.  
+Protected = the app cannot safely change this row. A backup may be missing or the value may be custom. Ask the administrator who manages it.
 
 ## Controls
 
@@ -27,9 +43,9 @@ The checks exercise the transition rules without writing to Windows settings. Th
 
 1. For an approved build, place the EXE and accompanying configuration file in a dedicated administrator-controlled folder. Keep another administrator account available.
 2. Sign in the target user and switch to an administrator. Open the app and select **Reload users**. The running administrator is excluded. Other administrators may still appear.
-3. Check the account name and SID. Select **Enable** for one restriction and read the confirmation before proceeding. Cancel if another tool manages the setting.
+3. Check the account name and SID. Select **Enable restriction** for one restriction and read the confirmation before proceeding. Cancel if another tool manages the setting.
 4. Sign the target user out and back in. Save work first. Verify the result and check a second account for unintended changes.
-5. Select **Disable** to restore the saved original state. Protected settings have an unsupported value or no usable backup. Do not change their registry entries manually.
+5. Select **Disable & restore** to restore the saved original state. Protected settings have an unsupported value or no usable backup. Do not change their registry entries manually.
 
 ## Recovery and removal
 
