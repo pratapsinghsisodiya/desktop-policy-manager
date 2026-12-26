@@ -7,9 +7,9 @@ using System.Threading;
 using System.Reflection;
 [assembly: AssemblyProduct("Desktop Policy Manager")]
 [assembly: AssemblyDescription("Per-user Windows desktop restrictions and recovery")]
-[assembly: AssemblyFileVersion("1.0.1.0")]
+[assembly: AssemblyFileVersion("1.0.2.0")]
 [assembly: AssemblyTitle("Desktop Policy Manager")]
-[assembly: AssemblyVersion("1.0.1.0")]
+[assembly: AssemblyVersion("1.0.2.0")]
 
 namespace DesktopPolicies {
 sealed class Manager : Form {
@@ -107,11 +107,86 @@ sealed class Manager : Form {
         b.FlatStyle=FlatStyle.Flat;b.FlatAppearance.BorderColor=Color.Silver;
         b.BackColor=Color.White;Controls.Add(b);return b;
     }
+    const string ExplorerPath=BasePath+"Explorer";
+    static int DriveState(Account a){
+        using(var root=Profile(a))
+        using(var key=root.OpenSubKey(ExplorerPath)){
+            if(key==null || !Array.Exists(key.GetValueNames(), n=>string.Equals(n,"NoDrives",StringComparison.OrdinalIgnoreCase)))return -1;
+            object v=key.GetValue("NoDrives",null,RegistryValueOptions.DoNotExpandEnvironmentNames);
+            return v is int && key.GetValueKind("NoDrives")==RegistryValueKind.DWord &&
+                (int)v>=0 && (int)v<=Transition.AllDrives ? (int)v : -2;
+        }
+    }
+    static string Letters(int mask){
+        string s="";
+        for(int i=0;i<26;i++) if((mask&(1<<i))!=0)s+=(char)('A'+i)+": ";
+        return s.Trim();
+    }
+    void Drives(){
+        Account a=users.SelectedItem as Account;
+        if(a==null || a.Sid==admin){MessageBox.Show(this,"Select a target user first.");return;}
+        try{
+            int before=DriveState(a), request=0;
+            bool restoring=before>0;
+            using(var store=Registry.LocalMachine.CreateSubKey(Store+a.Sid)){
+                int saved=-2,expected=-2;
+                if(restoring){
+                    string[] parts=(store.GetValue("DriveBackup") as string ?? "").Split('|');
+                    if(parts.Length==2 && (parts[0]=="0" || parts[0]=="-1") && int.TryParse(parts[1],out expected))
+                        saved=parts[0]=="0"?0:-1;
+                }else{
+                    if(before==-2)throw new InvalidOperationException("Protected custom drive policy.");
+                    using(var d=new Form()){
+                        d.Text="Hide drives | "+a.Name;d.Font=Font;d.ClientSize=new Size(475,370);
+                        d.StartPosition=FormStartPosition.CenterParent;d.FormBorderStyle=FormBorderStyle.FixedDialog;
+                        d.MaximizeBox=false;d.MinimizeBox=false;
+                        var hint=new Label{Text="Choose letters to hide in This PC. This does not block file access. The rule also applies to future devices using those letters."};
+                        hint.SetBounds(15,12,445,64);
+                        var list=new CheckedListBox{CheckOnClick=true,MultiColumn=true,ColumnWidth=72,IntegralHeight=false};
+                        list.SetBounds(15,80,445,222);
+                        for(int i=0;i<26;i++)list.Items.Add(((char)('A'+i))+":");
+                        var ok=new Button{Text="Review",DialogResult=DialogResult.OK,Enabled=false};
+                        list.ItemCheck+=delegate(object sender,ItemCheckEventArgs e){ok.Enabled=list.CheckedIndices.Count+(e.NewValue==CheckState.Checked?1:-1)>0;};
+                        var cancel=new Button{Text="Cancel",DialogResult=DialogResult.Cancel};
+                        ok.SetBounds(225,318,110,35);cancel.SetBounds(350,318,110,35);
+                        d.Controls.AddRange(new Control[]{hint,list,ok,cancel});d.CancelButton=cancel;
+                        if(d.ShowDialog(this)!=DialogResult.OK)return;
+                        foreach(int i in list.CheckedIndices)request|=1<<i;
+                    }
+                }
+                int after=Transition.DriveNext(before,saved,expected,request);
+                string question=(restoring?"Restore visibility for ":"Hide in This PC: ")+Letters(restoring?before:request)+"?\r\n\r\n"+a+
+                    "\r\n\r\nThis only changes visibility. Direct paths can still work.\r\nTo change letters, restore first and then select again.";
+                if(MessageBox.Show(this,question,"Confirm drive visibility",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+                if(DriveState(a)!=before)throw new InvalidOperationException("Drive policy changed. Review again.");
+                Record(a,-1,before,"Requested drive state "+after);
+                if(!restoring){
+                    string backup=before+"|"+after;
+                    store.SetValue("DriveBackup",backup,RegistryValueKind.String);store.Flush();
+                    if(!backup.Equals(store.GetValue("DriveBackup")))throw new InvalidOperationException("Backup failed.");
+                }
+                using(var root=Registry.Users.OpenSubKey(a.Sid,true)){
+                    if(root==null || DriveState(a)!=before)throw new InvalidOperationException("Reload users and check the profile.");
+                    using(var key=root.CreateSubKey(ExplorerPath)){
+                        if(after==-1)key.DeleteValue("NoDrives",false);
+                        else key.SetValue("NoDrives",after,RegistryValueKind.DWord);
+                        key.Flush();
+                    }
+                }
+                if(DriveState(a)!=after)throw new InvalidOperationException("Could not verify drive policy.");
+                if(restoring)store.DeleteValue("DriveBackup",false);
+                Record(a,-1,before,"Verified drive state "+after);
+                message.Text=a.Name+(restoring?" - Drive visibility restored.":" - Hidden letters: "+Letters(after)+". Click Hide / restore to restore.");
+            }
+        }catch(Exception ex){MessageBox.Show(this,ex.Message+"\r\nCheck drive settings before retrying.","Drive visibility");}
+    }
     void ShowGuide(){
         MessageBox.Show(this,@"1. Sign in to the target account. Switch to an administrator without signing out.
 2. Choose Reload users and check the target name and account ID (SID).
 3. Choose one restriction, check the confirmation and select Yes to proceed.
 4. Save work. Sign the target user out and back in to check the result.
+
+Hide / restore lets you choose letters in This PC. Click it again to restore the set. Files remain accessible by path.
 
 Enable restriction applies the rule in that row to the selected user only.
 Disable & restore turns off that restriction and restores its saved setting.
@@ -123,11 +198,12 @@ Not configured = this user has no value for the rule. Windows uses its defaults 
 Protected = the app cannot safely change this row. A backup may be missing or the value may be custom. Ask the administrator who manages it.","User guide | Desktop Policy Manager",MessageBoxButtons.OK,MessageBoxIcon.Information);
     }
     Manager(){
-        Text="Desktop Policy Manager 1.0.1";
+        Text="Desktop Policy Manager 1.0.2";
         Font=new Font("Segoe UI",10);BackColor=Color.FromArgb(245,248,251);
         StartPosition=FormStartPosition.CenterScreen;ClientSize=new Size(850,700);
         AutoScroll=true;AutoScaleMode=AutoScaleMode.Dpi;
-        Caption("Desktop Policy Manager",20,14,490,true).Font=new Font(Font.FontFamily,16,FontStyle.Bold);
+        Caption("Desktop Policy Manager",20,14,340,true).Font=new Font(Font.FontFamily,16,FontStyle.Bold);
+        MakeButton("Hide / restore",365,12,140).Click+=delegate{Drives();};
         MakeButton("&User guide",520,12,144).Click+=delegate{ShowGuide();};
         MakeButton("Reload users",680,12,144).Click+=delegate{LoadUsers();};
         Caption("Target user",20,61,110,true);
@@ -189,7 +265,7 @@ Protected = the app cannot safely change this row. A backup may be missing or th
         using(RegistryKey log=Registry.LocalMachine.CreateSubKey(@"SOFTWARE\OpenDesktopPolicyManager\Audit")){
             string actor=WindowsIdentity.GetCurrent().User.Value;
             string id=DateTime.UtcNow.ToString("yyyyMMddHHmmssfffffff")+"-"+Guid.NewGuid().ToString("N");
-            log.SetValue(id,"1.0.1 | "+actor+" | "+a.Sid+" | "+Rules[i,1]+" | "+old+" | "+outcome);
+            log.SetValue(id,"1.0.2 | "+actor+" | "+a.Sid+" | "+(i<0?"NoDrives":Rules[i,1])+" | "+old+" | "+outcome);
             log.Flush();
         }
     }
