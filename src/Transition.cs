@@ -3,7 +3,7 @@ namespace DesktopPolicies {
     internal static class Transition {
         public const int AllDrives = (1<<26)-1;
         public static int DriveNext(int current, int saved, int expected, int requested) {
-            if ((current==-1 || current==0) && requested>0 && requested<=AllDrives)
+            if ((current==-1 || current==0) && requested==AllDrives)
                 return requested;
             if (current>0 && current<=AllDrives && current==expected &&
                 (saved==-1 || saved==0) && requested==0) return saved;

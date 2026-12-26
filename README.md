@@ -2,7 +2,7 @@
 
 A Windows desktop tool for administrators who need to set or restore individual restrictions on a signed-in user's profile. Built with C# and Windows Forms for Windows x64 and .NET Framework 4.8.
 
-**Status** — 1.0.2 release candidate, unsigned. Windows testing and signing approval are pending. This app changes the Windows registry with administrator privileges. Test on a designated non-production PC before deployment.
+**Status** — 1.0.3 release candidate, unsigned. Windows testing and signing approval are pending. This app changes the Windows registry with administrator privileges. Test on a designated non-production PC before deployment.
 
 ## User guide
 
@@ -20,11 +20,11 @@ Disabled = the restriction is explicitly off.
 Not configured = this user has no value for the rule. Windows uses its defaults or other applicable policies.  
 Protected = the app cannot safely change this row. A backup may be missing or the value may be custom. Ask the administrator who manages it.
 
-## Hide drives
+## Hide all drives
 
-Select a signed-in user, choose **Hide / restore**, tick letters and select **Review**. Confirm the user and letters. Sign the user out and back in. This affects visibility in This PC, including future devices using those letters. Direct paths can still work.
+Select a signed-in user. In **Hide all drives**, choose **Enable** to hide A-Z in This PC or **Disable** to return to the saved setting. Confirm and sign the user out and back in. This changes visibility only. Direct paths may still work.
 
-Choose **Hide / restore** again to restore the entire saved set before choosing different letters. Existing nonzero or changed policies without a matching backup are protected. DriveBackup stores the original and applied values under the user SID in OriginalValues.
+For a previous partial selection, use Disable first. A setting without a matching backup is protected.
 
 ## Controls
 

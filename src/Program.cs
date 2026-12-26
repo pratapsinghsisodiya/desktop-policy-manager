@@ -7,9 +7,9 @@ using System.Threading;
 using System.Reflection;
 [assembly: AssemblyProduct("Desktop Policy Manager")]
 [assembly: AssemblyDescription("Per-user Windows desktop restrictions and recovery")]
-[assembly: AssemblyFileVersion("1.0.2.0")]
+[assembly: AssemblyFileVersion("1.0.3.0")]
 [assembly: AssemblyTitle("Desktop Policy Manager")]
-[assembly: AssemblyVersion("1.0.2.0")]
+[assembly: AssemblyVersion("1.0.3.0")]
 
 namespace DesktopPolicies {
 sealed class Manager : Form {
@@ -117,10 +117,21 @@ sealed class Manager : Form {
                 (int)v>=0 && (int)v<=Transition.AllDrives ? (int)v : -2;
         }
     }
-    static string Letters(int mask){
-        string s="";
-        for(int i=0;i<26;i++) if((mask&(1<<i))!=0)s+=(char)('A'+i)+": ";
-        return s.Trim();
+    Button driveAction;
+    Label driveStatus;
+    void UpdateDrive(Account a){
+        int current=DriveState(a);
+        bool allowed=current==0 || current==-1;
+        if(current>0){
+            using(var k=Registry.LocalMachine.OpenSubKey(Store+a.Sid)){
+                string backup=k==null?null:k.GetValue("DriveBackup") as string;
+                allowed=backup=="0|"+current || backup=="-1|"+current;
+            }
+        }
+        driveStatus.Text=!allowed?"Protected":current==Transition.AllDrives?"Enabled":current>0?"Partial (previous)":current==0?"Disabled":"Not configured";
+        driveAction.Text=current>0?"Disable":"Enable";
+        driveAction.Tag=current;
+        driveAction.Enabled=allowed;
     }
     void Drives(){
         Account a=users.SelectedItem as Account;
@@ -134,29 +145,11 @@ sealed class Manager : Form {
                     string[] parts=(store.GetValue("DriveBackup") as string ?? "").Split('|');
                     if(parts.Length==2 && (parts[0]=="0" || parts[0]=="-1") && int.TryParse(parts[1],out expected))
                         saved=parts[0]=="0"?0:-1;
-                }else{
-                    if(before==-2)throw new InvalidOperationException("Protected custom drive policy.");
-                    using(var d=new Form()){
-                        d.Text="Hide drives | "+a.Name;d.Font=Font;d.ClientSize=new Size(475,370);
-                        d.StartPosition=FormStartPosition.CenterParent;d.FormBorderStyle=FormBorderStyle.FixedDialog;
-                        d.MaximizeBox=false;d.MinimizeBox=false;
-                        var hint=new Label{Text="Choose letters to hide in This PC. This does not block file access. The rule also applies to future devices using those letters."};
-                        hint.SetBounds(15,12,445,64);
-                        var list=new CheckedListBox{CheckOnClick=true,MultiColumn=true,ColumnWidth=72,IntegralHeight=false};
-                        list.SetBounds(15,80,445,222);
-                        for(int i=0;i<26;i++)list.Items.Add(((char)('A'+i))+":");
-                        var ok=new Button{Text="Review",DialogResult=DialogResult.OK,Enabled=false};
-                        list.ItemCheck+=delegate(object sender,ItemCheckEventArgs e){ok.Enabled=list.CheckedIndices.Count+(e.NewValue==CheckState.Checked?1:-1)>0;};
-                        var cancel=new Button{Text="Cancel",DialogResult=DialogResult.Cancel};
-                        ok.SetBounds(225,318,110,35);cancel.SetBounds(350,318,110,35);
-                        d.Controls.AddRange(new Control[]{hint,list,ok,cancel});d.CancelButton=cancel;
-                        if(d.ShowDialog(this)!=DialogResult.OK)return;
-                        foreach(int i in list.CheckedIndices)request|=1<<i;
-                    }
-                }
+                }else request=Transition.AllDrives;
+                if(!object.Equals(driveAction.Tag,before))throw new InvalidOperationException("Drive policy changed. Review again.");
                 int after=Transition.DriveNext(before,saved,expected,request);
-                string question=(restoring?"Restore visibility for ":"Hide in This PC: ")+Letters(restoring?before:request)+"?\r\n\r\n"+a+
-                    "\r\n\r\nThis only changes visibility. Direct paths can still work.\r\nTo change letters, restore first and then select again.";
+                string question=(restoring?"Disable the drive restriction and return to the saved setting?":"Enable Hide all drives (A-Z) in This PC?")+
+                    "\r\n\r\n"+a+"\r\n\r\nThis changes visibility only. Direct file paths can still work.";
                 if(MessageBox.Show(this,question,"Confirm drive visibility",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
                 if(DriveState(a)!=before)throw new InvalidOperationException("Drive policy changed. Review again.");
                 Record(a,-1,before,"Requested drive state "+after);
@@ -176,9 +169,10 @@ sealed class Manager : Form {
                 if(DriveState(a)!=after)throw new InvalidOperationException("Could not verify drive policy.");
                 if(restoring)store.DeleteValue("DriveBackup",false);
                 Record(a,-1,before,"Verified drive state "+after);
-                message.Text=a.Name+(restoring?" - Drive visibility restored.":" - Hidden letters: "+Letters(after)+". Click Hide / restore to restore.");
+                UpdateRows();
+                message.Text=a.Name+(restoring?" - Drive restriction disabled.":" - All drive letters hidden in This PC.");
             }
-        }catch(Exception ex){MessageBox.Show(this,ex.Message+"\r\nCheck drive settings before retrying.","Drive visibility");}
+        }catch(Exception ex){UpdateRows();MessageBox.Show(this,ex.Message+"\r\nCheck drive settings before retrying.","Drive visibility");}
     }
     void ShowGuide(){
         MessageBox.Show(this,@"1. Sign in to the target account. Switch to an administrator without signing out.
@@ -186,7 +180,7 @@ sealed class Manager : Form {
 3. Choose one restriction, check the confirmation and select Yes to proceed.
 4. Save work. Sign the target user out and back in to check the result.
 
-Hide / restore lets you choose letters in This PC. Click it again to restore the set. Files remain accessible by path.
+Hide all drives: Enable hides A-Z in This PC. Disable returns to the saved setting. Direct paths can still work.
 
 Enable restriction applies the rule in that row to the selected user only.
 Disable & restore turns off that restriction and restores its saved setting.
@@ -198,12 +192,11 @@ Not configured = this user has no value for the rule. Windows uses its defaults 
 Protected = the app cannot safely change this row. A backup may be missing or the value may be custom. Ask the administrator who manages it.","User guide | Desktop Policy Manager",MessageBoxButtons.OK,MessageBoxIcon.Information);
     }
     Manager(){
-        Text="Desktop Policy Manager 1.0.2";
+        Text="Desktop Policy Manager 1.0.3";
         Font=new Font("Segoe UI",10);BackColor=Color.FromArgb(245,248,251);
         StartPosition=FormStartPosition.CenterScreen;ClientSize=new Size(850,700);
         AutoScroll=true;AutoScaleMode=AutoScaleMode.Dpi;
         Caption("Desktop Policy Manager",20,14,340,true).Font=new Font(Font.FontFamily,16,FontStyle.Bold);
-        MakeButton("Hide / restore",365,12,140).Click+=delegate{Drives();};
         MakeButton("&User guide",520,12,144).Click+=delegate{ShowGuide();};
         MakeButton("Reload users",680,12,144).Click+=delegate{LoadUsers();};
         Caption("Target user",20,61,110,true);
@@ -212,12 +205,16 @@ Protected = the app cannot safely change this row. A backup may be missing or th
         Caption("Restriction",20,140,430,true);Caption("Registry status",475,140,180,true);
         Caption("Action",657,140,140,true);
         for(int i=0;i<actions.Length;i++){
-            int row=i, y=170+38*i;
+            int row=i, y=170+35*i;
             Caption(Rules[i,0],20,y+5,450,false);
             states[i]=Caption("-",475,y+5,178,false);
             actions[i]=MakeButton("-",657,y,167);
             actions[i].Click+=delegate{Change(row);};
         }
+        Caption("Hide all drives",20,560,450,false);
+        driveStatus=Caption("-",475,560,178,false);
+        driveAction=MakeButton("-",657,555,167);
+        driveAction.Click+=delegate{Drives();};
         message.SetBounds(20,599,810,44);message.ForeColor=Color.DarkSlateGray;Controls.Add(message);
         Caption("Sign out of the target account and back in to check the effect. Company policies may override these settings.",20,645,810,false).Font=new Font(Font.FontFamily,9);
         users.SelectedIndexChanged+=delegate{UpdateRows();};
@@ -237,6 +234,7 @@ Protected = the app cannot safely change this row. A backup may be missing or th
         users.SelectedIndex=-1;UpdateRows();
     }
     void ResetRows(){
+        driveStatus.Text="-";driveAction.Enabled=false;driveAction.Text="-";driveAction.Tag=null;
         for(int i=0;i<actions.Length;i++){
             actions[i].Enabled=false;actions[i].Text="-";actions[i].Tag=null;
             states[i].Text="-";actions[i].BackColor=Color.White;actions[i].ForeColor=Color.Black;
@@ -258,6 +256,7 @@ Protected = the app cannot safely change this row. A backup may be missing or th
                     if(can){b.BackColor=s==1?Color.FromArgb(141,60,37):Color.FromArgb(22,88,147);b.ForeColor=Color.White;}
                 }
             }
+            UpdateDrive(a);
             message.Text="Disable restores the original setting. Pre-existing restrictions without a backup from this edition are protected.";
         }catch(Exception e){ResetRows();message.Text=e.Message;}
     }
@@ -265,7 +264,7 @@ Protected = the app cannot safely change this row. A backup may be missing or th
         using(RegistryKey log=Registry.LocalMachine.CreateSubKey(@"SOFTWARE\OpenDesktopPolicyManager\Audit")){
             string actor=WindowsIdentity.GetCurrent().User.Value;
             string id=DateTime.UtcNow.ToString("yyyyMMddHHmmssfffffff")+"-"+Guid.NewGuid().ToString("N");
-            log.SetValue(id,"1.0.2 | "+actor+" | "+a.Sid+" | "+(i<0?"NoDrives":Rules[i,1])+" | "+old+" | "+outcome);
+            log.SetValue(id,"1.0.3 | "+actor+" | "+a.Sid+" | "+(i<0?"NoDrives":Rules[i,1])+" | "+old+" | "+outcome);
             log.Flush();
         }
     }
