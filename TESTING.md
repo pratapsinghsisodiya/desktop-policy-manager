@@ -26,3 +26,5 @@ Keep the candidate internal until the following checks pass on the target Window
 |Taskbar auto-hide|Check pointer away and at screen edge in the target session| | | |
 
 The legacy recent documents menu may be absent. Mark unsupported features explicitly. Do not treat the Windows Server smoke test or an absent taskbar on the runner as a desktop pass.
+
+Test the startup gate on an isolated Windows desktop with a disposable local administrator. Confirm cancel exits before the user list, a different account fails, the matching password opens the manager, and a relaunch requires fresh authentication even from an elevated terminal. Observe lockout limits. Never put credentials in reports or CI. Do not deploy before testing the secure prompt and all 13 controls.

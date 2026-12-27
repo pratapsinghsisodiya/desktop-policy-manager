@@ -2,6 +2,14 @@ using System;
 using DesktopPolicies;
 class Checks {
     static void Main() {
+        if(!AdminGate.Matches(@"PC\Admin","PC","admin") ||
+           !AdminGate.Matches(@"PC\Admin","",@"PC\Admin") ||
+           AdminGate.Matches(@"PC\Admin","OTHER","admin") ||
+           AdminGate.Matches(@"PC\Admin","PC","") ||
+           AdminGate.Matches(@"PC\Admin","PC","guest"))throw new Exception("Account checks failed");
+        for(int i=0;i<8;i++)
+            if(AdminGate.Allow((i&1)!=0,(i&2)!=0,"A",(i&4)!=0?"A":"B")!=(i==7))throw new Exception("Identity gate failed");
+        Console.WriteLine("13 account and authorization logic checks passed. Secure desktop prompt requires manual testing.");
         Manager.RegistryTests();
         int[,] cases = { {-1,2,1}, {0,2,1}, {1,-1,-1}, {1,0,0}, {-1,0,1}, {0,-1,1} };
         for (int i=0; i<cases.GetLength(0); i++)

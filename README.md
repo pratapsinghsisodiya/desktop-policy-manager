@@ -2,7 +2,11 @@
 
 A Windows desktop tool for administrators who need to set or restore individual restrictions on a signed-in user's profile. Built with C# and Windows Forms for Windows x64 and .NET Framework 4.8.
 
-**Status** — 1.1.0 release candidate, unsigned. Windows testing and signing approval are pending. This app changes the Windows registry with administrator privileges. Test on a designated non-production PC before deployment.
+**Status** — 1.2.0 release candidate, unsigned. Windows testing and signing approval are pending. This app changes the Windows registry with administrator privileges. Test on a designated non-production PC before deployment.
+
+## Administrator sign-in
+
+Every new manager process requires Windows elevation and a fresh Windows password check for the same administrator. Use the account shown by Windows, e.g. COMPUTER\Admin. Cancel or failure exits. Use a password-capable Windows account. PIN-only and passwordless sign-in are unsupported. Windows account lockout rules apply. Close the manager when finished. The read-only checker remains separate.
 
 ## User guide
 
