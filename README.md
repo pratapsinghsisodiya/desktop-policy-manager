@@ -2,15 +2,15 @@
 
 A Windows desktop tool for administrators who need to set or restore individual restrictions on a signed-in user's profile. Built with C# and Windows Forms for Windows x64 and .NET Framework 4.8.
 
-**Status** — 1.2.1 release candidate, unsigned. Windows testing and signing approval are pending. This app changes the Windows registry with administrator privileges. Test on a designated non-production PC before deployment.
+**Status** — 1.3.0 release candidate, unsigned. Windows testing and signing approval are pending. This app changes the Windows registry with administrator privileges. Test on a designated non-production PC before deployment.
 
 ## Optional branding
 
-Place approved Provider.png (132 x 46) and Customer.png (94 x 56) in the administrator-controlled app folder. The welcome screen leads to Windows Security. No licence or device activation is required.
+Place approved Provider.png (132 x 46) and Customer.png (94 x 56) in the administrator-controlled app folder. The touch screen requires application credentials before Windows elevation. No licence or device activation is required.
 
-## Administrator sign-in
+## Application sign-in
 
-Every new manager process requires Windows elevation and a fresh Windows password check for the same administrator. Use the account shown by Windows, e.g. COMPUTER\Admin. Cancel or failure exits. Use a password-capable Windows account. PIN-only and passwordless sign-in are unsupported. Windows account lockout rules apply. Close the manager when finished. The read-only checker remains separate.
+This pilot requires a matching Access.dat, provided separately. The shared application password unlocks a local proof key. It is independent of Windows credentials. The program requests Windows elevation after sign-in only when needed. Only enter Windows credentials into Windows UAC. No device binding or licence activation. Close after use.
 
 ## User guide
 

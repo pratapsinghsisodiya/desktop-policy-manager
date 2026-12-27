@@ -1,15 +1,25 @@
 using System;
 using DesktopPolicies;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 class Checks {
     [STAThread] static void Main() {
-        if(!AdminGate.Matches(@"PC\Admin","PC","admin") ||
-           !AdminGate.Matches(@"PC\Admin","",@"PC\Admin") ||
-           AdminGate.Matches(@"PC\Admin","OTHER","admin") ||
-           AdminGate.Matches(@"PC\Admin","PC","") ||
-           AdminGate.Matches(@"PC\Admin","PC","guest"))throw new Exception("Account checks failed");
-        for(int i=0;i<8;i++)
-            if(AdminGate.Allow((i&1)!=0,(i&2)!=0,"A",(i&4)!=0?"A":"B")!=(i==7))throw new Exception("Identity gate failed");
-        Console.WriteLine("13 account and authorization logic checks passed. Secure desktop prompt requires manual testing.");
+        if(Access.Unlock("","")!=null || Access.Unlock("a|b","x")!=null || Access.Accept("bad"))throw new Exception("Gate failure");
+        if(Access.Verify(Access.Challenge(),new byte[256]))throw new Exception("Bad signature accepted");
+        Console.WriteLine("Empty credentials, malformed handoff and invalid proof rejected.");
+        using(var key=new RSACng(2048)){
+            var request=new CertificateRequest("CN=CI test",key,HashAlgorithmName.SHA256,RSASignaturePadding.Pkcs1);
+            using(var cert=request.CreateSelfSigned(DateTimeOffset.Now.AddHours(-1),DateTimeOffset.Now.AddDays(1))){
+                var bytes=cert.Export(X509ContentType.Pfx,"dummy");
+                using(var test=new X509Certificate2(bytes,"dummy",X509KeyStorageFlags.EphemeralKeySet)){
+                    var input=Access.Challenge();
+                    var proof=Access.Sign(test,input);
+                    var mod=Convert.ToBase64String(key.ExportParameters(false).Modulus);
+                    if(!Access.VerifyWith(mod,input,proof)||Access.Verify(input,proof)||Access.VerifyWith(mod,Access.Challenge(),proof))throw new Exception("Proof validation failed");
+                }
+            }
+        }
+        Console.WriteLine("Test key proof accepted, alternate key and replay rejected.");
         Manager.RegistryTests();
         int[,] cases = { {-1,2,1}, {0,2,1}, {1,-1,-1}, {1,0,0}, {-1,0,1}, {0,-1,1} };
         for (int i=0; i<cases.GetLength(0); i++)

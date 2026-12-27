@@ -27,18 +27,60 @@ sealed partial class Manager {
         }
     }
     static Form Welcome(){
-        var d=new Form{Text="Desktop Policy Manager | Administrator sign-in",ClientSize=new Size(650,347),
-            StartPosition=FormStartPosition.CenterScreen,FormBorderStyle=FormBorderStyle.FixedDialog,
-            MaximizeBox=false,MinimizeBox=false,BackColor=Color.White,Font=new Font("Segoe UI",10),AutoScaleMode=AutoScaleMode.Dpi};
-        Brand(d,650,"Desktop Policy Manager");
-        var title=new Label{Text="Administrator sign-in",Font=new Font("Segoe UI",18,FontStyle.Bold),ForeColor=Navy};
-        title.SetBounds(32,96,580,44);d.Controls.Add(title);
-        var body=new Label{Text="Continue to Windows Security. Enter the Windows administrator account and password used to open this app.\r\n\r\nYour password is checked by Windows and is never saved by the app.",ForeColor=Color.FromArgb(51,69,91)};
-        body.SetBounds(35,151,580,110);d.Controls.Add(body);
-        var cancel=new Button{Text="Cancel",DialogResult=DialogResult.Cancel,FlatStyle=FlatStyle.Flat,ForeColor=Navy};
-        cancel.SetBounds(35,276,108,40);d.Controls.Add(cancel);d.CancelButton=cancel;
-        var ok=new Button{Text="Continue to Windows Security",DialogResult=DialogResult.OK,FlatStyle=FlatStyle.Flat,BackColor=Blue,ForeColor=Color.White};
-        ok.SetBounds(337,276,278,40);d.Controls.Add(ok);d.AcceptButton=ok;
+        var d=new Form{Text="Desktop Policy Manager | IPC sign-in",ClientSize=new Size(756,625),AutoScroll=true,
+            StartPosition=FormStartPosition.CenterScreen,MaximizeBox=true,MinimizeBox=false,BackColor=Color.White,Font=new Font("Segoe UI",11),AutoScaleMode=AutoScaleMode.Dpi};
+        Brand(d,756,"Desktop Policy Manager");
+        Action<string,int,int,int> label=(text,x,y,w)=>{
+            var l=new Label{Text=text,ForeColor=Navy,AutoSize=false};l.SetBounds(x,y,w,29);d.Controls.Add(l);
+        };
+        label("Application sign-in   /   Windows may ask for administrator approval next.",28,84,710);
+        label("User ID",30,130,116);label("Password",30,192,116);
+        var user=new TextBox{Font=new Font("Segoe UI",18),MaxLength=64};
+        var pass=new TextBox{Font=user.Font,MaxLength=128,UseSystemPasswordChar=true};
+        user.SetBounds(151,119,373,46);pass.SetBounds(151,181,373,46);d.Controls.AddRange(new Control[]{user,pass});
+        TextBox field=user;
+        user.Enter+=delegate{field=user;};pass.Enter+=delegate{field=pass;};
+        Func<string,int,int,int,Button> button=(text,x,y,w)=>{
+            var b=new Button{Text=text,ForeColor=Navy,FlatStyle=FlatStyle.Flat,BackColor=Color.FromArgb(240,245,250),TabStop=false};
+            b.FlatAppearance.BorderSize=0;b.SetBounds(x,y,w,52);d.Controls.Add(b);return b;
+        };
+        var login=button("Sign in",548,114,176);login.BackColor=Blue;login.ForeColor=Color.White;login.TabStop=true;
+        var cancel=button("Cancel",548,176,176);cancel.DialogResult=DialogResult.Cancel;
+        d.AcceptButton=login;d.CancelButton=cancel;
+        var info=new Label{Text="Use the application ID and password. Never enter your Windows password here.",ForeColor=Blue};
+        info.SetBounds(30,245,706,40);d.Controls.Add(info);
+        string[] rows={"1234567890","qwertyuiop","asdfghjkl","zxcvbnm","@#$!%+-_."};
+        for(int r=0;r<rows.Length;r++)for(int i=0;i<rows[r].Length;i++){
+            var key=button(rows[r][i].ToString(),29+70*i,292+62*r,64);
+            key.Click+=delegate{field.Focus();if(field.TextLength-field.SelectionLength<field.MaxLength)field.SelectedText=key.Text;};
+        }
+        var shift=button("ABC",519,478,100);
+        shift.Click+=delegate{
+            bool upper=shift.Text=="ABC";
+            foreach(Control item in d.Controls)if(item is Button && item.Text.Length==1)
+                item.Text=upper?item.Text.ToUpperInvariant():item.Text.ToLowerInvariant();
+            shift.Text=upper?"abc":"ABC";field.Focus();
+        };
+        button("Erase",627,478,96).Click+=delegate{
+            field.Focus();if(field.SelectionLength==0 && field.SelectionStart>0)field.Select(field.SelectionStart-1,1);
+            field.SelectedText="";
+        };
+        button("Clear",659,540,64).Click+=delegate{field.Clear();field.Focus();};
+        int failures=0;
+        login.Click+=delegate{
+            try{
+                login.Enabled=false;
+                var cert=Access.Unlock(user.Text,pass.Text);
+                pass.Clear();
+                if(cert!=null){d.Tag=cert;d.DialogResult=DialogResult.OK;return;}
+                info.ForeColor=Color.Maroon;
+                info.Text="Incorrect application ID or password. Check capital letters and try again.";
+                if(++failures>=3){MessageBox.Show(d,"Sign-in failed. The app will close.");d.DialogResult=DialogResult.Cancel;}
+                pass.Focus();
+            }catch(Exception){MessageBox.Show(d,"Cannot read the application access file. Extract the full ZIP again.");d.DialogResult=DialogResult.Cancel;}
+            finally{login.Enabled=true;}
+        };
+        d.Shown+=delegate{user.Focus();};
         return d;
     }
 }
