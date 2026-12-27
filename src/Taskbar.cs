@@ -62,7 +62,10 @@ sealed partial class Manager {
             if(((flags&1)!=0)!=before)throw new InvalidOperationException("Taskbar state changed. Try again.");
             bar.state=new IntPtr(flags^1);
             Record(a,-2,before?1:0,"Requested "+taskButton.Text);
-            if(SHAppBarMessage(10,ref bar)==UIntPtr.Zero || ((BarFlags(ref bar)&1)!=0)==before)
+            if(SHAppBarMessage(10,ref bar)==UIntPtr.Zero)throw new InvalidOperationException("Windows rejected the taskbar change.");
+            for(int attempt=0;attempt<10 && ((BarFlags(ref bar)&1)!=0)==before;attempt++) System.Threading.Thread.Sleep(50);
+            bar=LocalBar(a);
+            if(((BarFlags(ref bar)&1)!=0)==before)
                 throw new InvalidOperationException("Windows did not confirm the change. Check Settings > Personalization > Taskbar > Taskbar behaviors.");
             Record(a,-2,before?1:0,"Confirmed "+taskButton.Text);
             message.Text="Taskbar preference changed. Move the pointer away from the taskbar to test.";

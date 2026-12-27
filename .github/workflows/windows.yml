@@ -15,6 +15,12 @@ jobs:
           dotnet-version: '10.0.x'
       - run: dotnet run --project tests/Checks.csproj -c Release
       - run: dotnet build src/DesktopPolicyManager.csproj -c Release
+      - run: dotnet run --project verify/Check.csproj -c Release -- --check
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DesktopPolicyCheck-read-only
+          path: verify/bin/Release/net48/DesktopPolicyCheck.exe
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: DesktopPolicyManager-unsigned-x64
