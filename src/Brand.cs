@@ -27,7 +27,7 @@ sealed partial class Manager {
         }
     }
     static Form Welcome(){
-        var d=new Form{Text="Desktop Policy Manager | IPC sign-in",ClientSize=new Size(756,625),AutoScroll=true,
+        var d=new Form{Text="Desktop Policy Manager | Sign in",ClientSize=new Size(756,625),AutoScroll=true,
             StartPosition=FormStartPosition.CenterScreen,MaximizeBox=true,MinimizeBox=false,BackColor=Color.White,Font=new Font("Segoe UI",11),AutoScaleMode=AutoScaleMode.Dpi};
         Brand(d,756,"Desktop Policy Manager");
         Action<string,int,int,int> label=(text,x,y,w)=>{

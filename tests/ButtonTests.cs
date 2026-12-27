@@ -3,7 +3,7 @@ using Microsoft.Win32;
 using System.Windows.Forms;
 namespace DesktopPolicies {
 sealed partial class Manager {
-    static int testFlags=2;
+    
     bool approve;
     int prompts;
     bool TestConfirm(string text,string title){
@@ -27,7 +27,7 @@ sealed partial class Manager {
                     if(State(target,j)!=want||State(other,j)!=-1||Backup(a,j)!=(want==1?-1:2))throw new Exception("Mismatch "+j+" mask "+mask);
                 }
                 if(DriveState(a)!=((mask&2048)!=0?67108863:-1))throw new Exception("Drive mismatch");
-                if(testFlags!=((mask&4096)!=0?3:2))throw new Exception("Auto-hide simulation mismatch");
+                if(Startup(target)!=((mask&4096)!=0?BarCommand:null) || Startup(other)!=null)throw new Exception("Startup registration mismatch");
             };
             for(int i=0;i<13;i++){
                 click(i,false);expect(0);
@@ -40,7 +40,7 @@ sealed partial class Manager {
             for(int i=0;i<13;i++){click(i,true);all|=1<<i;expect(all);}
             for(int i=0;i<13;i++){int r=(i*5)%13;click(r,true);all&=~(1<<r);expect(all);}
             if(d.prompts!=78)throw new Exception("Missing click");
-            Console.WriteLine("78 WinForms clicks passed: isolated registry, injected answers and simulated taskbar. No desktop enforcement claim.");
+            Console.WriteLine("78 WinForms clicks passed: isolated registry, injected answers and isolated taskbar startup entries. No desktop enforcement claim.");
         }
     }
 }

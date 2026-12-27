@@ -2,7 +2,7 @@
 
 A Windows desktop tool for administrators who need to set or restore individual restrictions on a signed-in user's profile. Built with C# and Windows Forms for Windows x64 and .NET Framework 4.8.
 
-**Status** — 1.3.0 release candidate, unsigned. Windows testing and signing approval are pending. This app changes the Windows registry with administrator privileges. Test on a designated non-production PC before deployment.
+**Status** — 1.4.0 release candidate, unsigned. Windows testing and signing approval are pending. This app changes the Windows registry with administrator privileges. Test on a designated non-production PC before deployment.
 
 ## Optional branding
 
@@ -38,7 +38,7 @@ For a previous partial selection, use Disable first. A setting without a matchin
 
 Use Diagnostics after a full sign-out and sign-in. Compare the user and machine values and verify the desktop separately. The legacy recent documents policy may have no visible effect on modern Start. The network rule removes menu commands only. Test each setting separately.
 
-For taskbar auto-hide, place the files in an administrator-controlled folder readable by the target. From the target desktop launch as administrator using separate admin credentials. Select the target account. Enable auto-hide and move away from the screen edge. Disable to keep the taskbar visible. The app checks the shell owner's SID before changing the interactive session. This is a reversible preference, not an enforced lock.
+Hide taskbar registers a standard-user helper at sign-in. Install under Program Files. Turn off Windows auto-hide first. Keep a desktop shortcut and a separate administrator account. Disable before uninstall. This experimental Explorer window behavior may leave a gap, flash or fail after updates. Sign out and back in to verify each change.
 
 ## Controls
 
