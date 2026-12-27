@@ -1,7 +1,7 @@
 using System;
 using DesktopPolicies;
 class Checks {
-    static void Main() {
+    [STAThread] static void Main() {
         if(!AdminGate.Matches(@"PC\Admin","PC","admin") ||
            !AdminGate.Matches(@"PC\Admin","",@"PC\Admin") ||
            AdminGate.Matches(@"PC\Admin","OTHER","admin") ||

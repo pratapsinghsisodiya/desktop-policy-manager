@@ -2,7 +2,18 @@ using System;
 using Microsoft.Win32;
 namespace DesktopPolicies {
 sealed partial class Manager {
+    static void Capture(System.Windows.Forms.Form d,string filename){
+        d.ShowInTaskbar=false;d.Opacity=0;d.Show();d.Refresh();
+        using(var image=new System.Drawing.Bitmap(d.Width,d.Height)){
+            d.DrawToBitmap(image,d.ClientRectangle.Size==d.Size?d.ClientRectangle:new System.Drawing.Rectangle(0,0,d.Width,d.Height));
+            var offset=d.PointToScreen(System.Drawing.Point.Empty);
+            using(var inner=image.Clone(new System.Drawing.Rectangle(offset.X-d.Left,offset.Y-d.Top,d.ClientSize.Width,d.ClientSize.Height),image.PixelFormat))
+                inner.Save(filename,System.Drawing.Imaging.ImageFormat.Png);
+        }
+        d.Close();
+    }
     internal static void RegistryTests(){
+        System.Windows.Forms.Application.EnableVisualStyles();
         string path=@"Software\DPMTest-"+Guid.NewGuid().ToString("N");
         try{
             using(var test=Registry.CurrentUser.CreateSubKey(path))
@@ -12,6 +23,13 @@ sealed partial class Manager {
                 string[] names={"NoViewContextMenu","NoDesktop","NoWinKeys","NoTrayContextMenu","NoRun","NoControlPanel","NoFolderOptions","NoThemesTab","NoChangingWallPaper","NoRecentDocsMenu","NoNetConnectDisconnect"};
                 using(var target=Profiles.CreateSubKey("Target"))
                 using(var other=Profiles.CreateSubKey("Other")){
+                    using(var d=Welcome())Capture(d,"SignIn.png");
+                    using(var d=new Manager()){
+                        a.Name=@"TEST-PC\Operator";
+                        d.users.Items.Add(a);d.users.SelectedIndex=0;
+                        if(d.actions.Length!=11 || !d.actions[0].Enabled)throw new Exception("Form initialization failed");
+                        Capture(d,"Manager.png");
+                    }
                     for(int i=0;i<names.Length;i++){
                         string branch=@"Software\Microsoft\Windows\CurrentVersion\Policies\"+(i==8?"ActiveDesktop":"Explorer");
                         using(var key=target.CreateSubKey(branch)){

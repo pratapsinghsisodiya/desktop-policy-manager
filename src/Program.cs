@@ -7,9 +7,9 @@ using System.Threading;
 using System.Reflection;
 [assembly: AssemblyProduct("Desktop Policy Manager")]
 [assembly: AssemblyDescription("Per-user Windows desktop restrictions and recovery")]
-[assembly: AssemblyFileVersion("1.2.0.0")]
+[assembly: AssemblyFileVersion("1.2.1.0")]
 [assembly: AssemblyTitle("Desktop Policy Manager")]
-[assembly: AssemblyVersion("1.2.0.0")]
+[assembly: AssemblyVersion("1.2.1.0")]
 
 namespace DesktopPolicies {
 sealed partial class Manager : Form {
@@ -184,7 +184,7 @@ sealed partial class Manager : Form {
         if(a==null){MessageBox.Show(this,"Select a user first.");return;}
         try{
             UpdateRows();
-            var report=new System.Text.StringBuilder("Desktop Policy Manager 1.2.0 | Registry snapshot (no user names)\r\n");
+            var report=new System.Text.StringBuilder("Desktop Policy Manager 1.2.1 | Registry snapshot (no user names)\r\n");
             using(var os=Machine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion"))
                 report.AppendLine(os.GetValue("EditionID")+" "+os.GetValue("DisplayVersion")+" build "+os.GetValue("CurrentBuildNumber")+"."+os.GetValue("UBR"));
             report.AppendLine("Compare after a full sign-out and sign-in. Values do not prove enforcement.");
@@ -223,37 +223,39 @@ Not configured = this user has no value for the rule. Windows uses its defaults 
 Protected = the app cannot safely change this row. A backup may be missing or the value may be custom. Ask the administrator who manages it.","User guide | Desktop Policy Manager",MessageBoxButtons.OK,MessageBoxIcon.Information);
     }
     Manager(){
-        Text="Desktop Policy Manager 1.2.0";
+        Text="Desktop Policy Manager 1.2.1";
         Font=new Font("Segoe UI",10);BackColor=Color.FromArgb(245,248,251);
-        StartPosition=FormStartPosition.CenterScreen;ClientSize=new Size(850,714);
+        StartPosition=FormStartPosition.CenterScreen;ClientSize=new Size(850,741);
         AutoScroll=true;AutoScaleMode=AutoScaleMode.Dpi;
-        Caption("Desktop Policy Manager",20,14,340,true).Font=new Font(Font.FontFamily,16,FontStyle.Bold);
-        MakeButton("Diagnostics",367,12,142).Click+=delegate{Report();};
-        MakeButton("&User guide",520,12,144).Click+=delegate{ShowGuide();};
-        MakeButton("Reload users",680,12,144).Click+=delegate{LoadUsers();};
-        Caption("Target user",20,61,110,true);
-        users.DropDownStyle=ComboBoxStyle.DropDownList;users.SetBounds(136,57,688,33);Controls.Add(users);
-        Caption("Enable applies a restriction. Disable && restore returns that one setting to its previous state for the selected user.",20,98,812,false).Font=new Font(Font.FontFamily,9);
-        Caption("Restriction",20,140,430,true);Caption("Registry status",475,140,180,true);
-        Caption("Action",657,140,140,true);
+        Brand(this,850,"Desktop Policy Manager");
+        MakeButton("Diagnostics",20,76,142).Click+=delegate{Report();};
+        MakeButton("&User guide",175,76,144).Click+=delegate{ShowGuide();};
+        MakeButton("Reload users",680,76,144).Click+=delegate{LoadUsers();};
+        Caption("Target user",20,123,110,true);
+        users.DropDownStyle=ComboBoxStyle.DropDownList;users.SetBounds(136,119,688,33);Controls.Add(users);
+        Caption("Enable applies a restriction. Disable && restore returns that one setting to its previous state for the selected user.",20,157,812,false).Font=new Font(Font.FontFamily,9);
+        Caption("Restriction",20,187,430,true);Caption("Registry status",475,187,180,true);
+        Caption("Action",657,187,140,true);
         for(int i=0;i<actions.Length;i++){
-            int row=i, y=170+35*i;
+            int row=i, y=213+34*i;
             Caption(Rules[i,0],20,y+5,450,false);
             states[i]=Caption("-",475,y+5,178,false);
             actions[i]=MakeButton("-",657,y,167);
             actions[i].Click+=delegate{Change(row);};
         }
-        Caption("Hide all drives",20,560,450,false);
-        driveStatus=Caption("-",475,560,178,false);
-        driveAction=MakeButton("-",657,555,167);
+        Caption("Hide all drives",20,592,450,false);
+        driveStatus=Caption("-",475,592,178,false);
+        driveAction=MakeButton("-",657,587,167);
         driveAction.Click+=delegate{Drives();};
-        Caption("Auto-hide Windows taskbar (current desktop)",20,597,450,false);
-        taskState=Caption("-",475,597,178,false);
-        taskButton=MakeButton("-",657,592,167);taskButton.Click+=delegate{ToggleBar();};
-        message.SetBounds(20,632,810,44);message.ForeColor=Color.DarkSlateGray;Controls.Add(message);
-        Caption("Sign out of the target account and back in to check the effect. Company policies may override these settings.",20,677,810,false).Font=new Font(Font.FontFamily,9);
+        Caption("Auto-hide Windows taskbar (current desktop)",20,626,450,false);
+        taskState=Caption("-",475,626,178,false);
+        taskButton=MakeButton("-",657,621,167);taskButton.Click+=delegate{ToggleBar();};
+        message.SetBounds(20,661,810,44);message.ForeColor=Color.DarkSlateGray;Controls.Add(message);
+        Caption("Sign out of the target account and back in to check the effect. Company policies may override these settings.",20,706,810,false).Font=new Font(Font.FontFamily,9);
         users.SelectedIndexChanged+=delegate{UpdateRows();};
+#if !REGISTRY_TEST
         LoadUsers();
+#endif
     }
     void LoadUsers(){
         users.Items.Clear();
@@ -299,7 +301,7 @@ Protected = the app cannot safely change this row. A backup may be missing or th
         using(RegistryKey log=Machine.CreateSubKey(@"SOFTWARE\OpenDesktopPolicyManager\Audit")){
             string actor=WindowsIdentity.GetCurrent().User.Value;
             string id=DateTime.UtcNow.ToString("yyyyMMddHHmmssfffffff")+"-"+Guid.NewGuid().ToString("N");
-            log.SetValue(id,"1.2.0 | "+actor+" | "+a.Sid+" | "+(i==-2?"TaskbarAutoHide":i<0?"NoDrives":Rules[i,1])+" | "+old+" | "+outcome);
+            log.SetValue(id,"1.2.1 | "+actor+" | "+a.Sid+" | "+(i==-2?"TaskbarAutoHide":i<0?"NoDrives":Rules[i,1])+" | "+old+" | "+outcome);
             log.Flush();
         }
     }
@@ -332,6 +334,7 @@ Protected = the app cannot safely change this row. A backup may be missing or th
             using(Mutex guard=new Mutex(true,@"Global\DesktopPolicyManager_v1",out first)){
                 if(!first){MessageBox.Show("Close the other policy manager first.");return;}
                 if(!new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator)){MessageBox.Show("Administrator access required.");return;}
+                using(var welcome=Welcome())if(welcome.ShowDialog()!=DialogResult.OK)return;
                 if(!AdminGate.Confirm())return;
                 Application.Run(new Manager());
             }

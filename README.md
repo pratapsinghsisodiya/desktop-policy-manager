@@ -2,7 +2,11 @@
 
 A Windows desktop tool for administrators who need to set or restore individual restrictions on a signed-in user's profile. Built with C# and Windows Forms for Windows x64 and .NET Framework 4.8.
 
-**Status** — 1.2.0 release candidate, unsigned. Windows testing and signing approval are pending. This app changes the Windows registry with administrator privileges. Test on a designated non-production PC before deployment.
+**Status** — 1.2.1 release candidate, unsigned. Windows testing and signing approval are pending. This app changes the Windows registry with administrator privileges. Test on a designated non-production PC before deployment.
+
+## Optional branding
+
+Place approved Provider.png (132 x 46) and Customer.png (94 x 56) in the administrator-controlled app folder. The welcome screen leads to Windows Security. No licence or device activation is required.
 
 ## Administrator sign-in
 

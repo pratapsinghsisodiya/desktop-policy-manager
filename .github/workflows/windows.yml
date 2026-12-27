@@ -14,6 +14,13 @@ jobs:
         with:
           dotnet-version: '10.0.x'
       - run: dotnet run --project tests/Checks.csproj -c Release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Window-previews
+          path: |
+            **/SignIn.png
+            **/Manager.png
+          if-no-files-found: error
       - run: dotnet build src/DesktopPolicyManager.csproj -c Release
       - run: dotnet run --project verify/Check.csproj -c Release -- --check
       - uses: actions/upload-artifact@v4
