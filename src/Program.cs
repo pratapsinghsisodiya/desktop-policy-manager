@@ -7,25 +7,30 @@ using System.Threading;
 using System.Reflection;
 [assembly: AssemblyProduct("Desktop Policy Manager")]
 [assembly: AssemblyDescription("Per-user Windows desktop restrictions and recovery")]
-[assembly: AssemblyFileVersion("1.0.3.0")]
+[assembly: AssemblyFileVersion("1.1.0.0")]
 [assembly: AssemblyTitle("Desktop Policy Manager")]
-[assembly: AssemblyVersion("1.0.3.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
 
 namespace DesktopPolicies {
-sealed class Manager : Form {
+sealed partial class Manager : Form {
+#if REGISTRY_TEST
+    static RegistryKey Profiles,Machine;
+#else
+    static readonly RegistryKey Profiles=Registry.Users,Machine=Registry.LocalMachine;
+#endif
     const string BasePath = @"Software\Microsoft\Windows\CurrentVersion\Policies\";
     const string Store = @"SOFTWARE\OpenDesktopPolicyManager\OriginalValues\";
     static readonly string[,] Rules = {
         {"Remove desktop and Explorer right-click menus","NoViewContextMenu"},
         {"Hide desktop icons and shortcuts","NoDesktop"},
-        {"Disable Windows-key shortcuts","NoWinKeys"},
+        {"Limit Windows-key shortcuts (try Win+E)","NoWinKeys"},
         {"Remove taskbar context menus","NoTrayContextMenu"},
         {"Restrict the Run command","NoRun"},
         {"Restrict Control Panel and Settings","NoControlPanel"},
         {"Restrict Explorer Folder Options","NoFolderOptions"},
         {"Prevent theme changes","NoThemesTab"},
         {"Restrict the wallpaper settings interface","NoChangingWallPaper"},
-        {"Hide recent documents from Start","NoRecentDocsMenu"},
+        {"Hide recent documents menu (legacy Start)","NoRecentDocsMenu"},
         {"Remove network drive mapping commands","NoNetConnectDisconnect"}
     };
     sealed class Account {
@@ -42,7 +47,7 @@ sealed class Manager : Form {
     }
     static RegistryKey Profile(Account a) {
         if (a==null) throw new InvalidOperationException("Select an account.");
-        RegistryKey k=Registry.Users.OpenSubKey(a.Sid,false);
+        RegistryKey k=Profiles.OpenSubKey(a.Sid,false);
         if(k==null) throw new InvalidOperationException("Sign in to the target account, then reload users.");
         return k;
     }
@@ -63,7 +68,7 @@ sealed class Manager : Form {
         }
     }
     static int Backup(Account a,int i){
-        using(RegistryKey b=Registry.LocalMachine.OpenSubKey(Store+a.Sid,false)){
+        using(RegistryKey b=Machine.OpenSubKey(Store+a.Sid,false)){
             if(b==null)return 2;
             string n=Rules[i,1];
             object x=b.GetValue(n);
@@ -77,13 +82,13 @@ sealed class Manager : Form {
         using(RegistryKey root=Profile(a)){
             if(State(root,i)!=before || Backup(a,i)!=original)
                 throw new InvalidOperationException("The setting changed. Review it again.");
-            using(RegistryKey store=Registry.LocalMachine.CreateSubKey(Store+a.Sid)){
+            using(RegistryKey store=Machine.CreateSubKey(Store+a.Sid)){
                 if(after==1){
                     store.SetValue(n,before==-1 ? 10 : 11,RegistryValueKind.DWord);
                     store.Flush();
                     if(Backup(a,i)!=before)throw new InvalidOperationException("Backup verification failed.");
                 }
-                using(RegistryKey writable=Registry.Users.OpenSubKey(a.Sid,true)){
+                using(RegistryKey writable=Profiles.OpenSubKey(a.Sid,true)){
                     if(writable==null || State(writable,i)!=before)
                         throw new InvalidOperationException("Profile or policy changed. Reload users.");
                     using(RegistryKey target=writable.CreateSubKey(Key(i))){
@@ -123,7 +128,7 @@ sealed class Manager : Form {
         int current=DriveState(a);
         bool allowed=current==0 || current==-1;
         if(current>0){
-            using(var k=Registry.LocalMachine.OpenSubKey(Store+a.Sid)){
+            using(var k=Machine.OpenSubKey(Store+a.Sid)){
                 string backup=k==null?null:k.GetValue("DriveBackup") as string;
                 allowed=backup=="0|"+current || backup=="-1|"+current;
             }
@@ -139,7 +144,7 @@ sealed class Manager : Form {
         try{
             int before=DriveState(a), request=0;
             bool restoring=before>0;
-            using(var store=Registry.LocalMachine.CreateSubKey(Store+a.Sid)){
+            using(var store=Machine.CreateSubKey(Store+a.Sid)){
                 int saved=-2,expected=-2;
                 if(restoring){
                     string[] parts=(store.GetValue("DriveBackup") as string ?? "").Split('|');
@@ -158,7 +163,7 @@ sealed class Manager : Form {
                     store.SetValue("DriveBackup",backup,RegistryValueKind.String);store.Flush();
                     if(!backup.Equals(store.GetValue("DriveBackup")))throw new InvalidOperationException("Backup failed.");
                 }
-                using(var root=Registry.Users.OpenSubKey(a.Sid,true)){
+                using(var root=Profiles.OpenSubKey(a.Sid,true)){
                     if(root==null || DriveState(a)!=before)throw new InvalidOperationException("Reload users and check the profile.");
                     using(var key=root.CreateSubKey(ExplorerPath)){
                         if(after==-1)key.DeleteValue("NoDrives",false);
@@ -174,11 +179,37 @@ sealed class Manager : Form {
             }
         }catch(Exception ex){UpdateRows();MessageBox.Show(this,ex.Message+"\r\nCheck drive settings before retrying.","Drive visibility");}
     }
+    void Report(){
+        var a=users.SelectedItem as Account;
+        if(a==null){MessageBox.Show(this,"Select a user first.");return;}
+        try{
+            UpdateRows();
+            var report=new System.Text.StringBuilder("Desktop Policy Manager 1.1.0 | Registry snapshot (no user names)\r\n");
+            using(var os=Machine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion"))
+                report.AppendLine(os.GetValue("EditionID")+" "+os.GetValue("DisplayVersion")+" build "+os.GetValue("CurrentBuildNumber")+"."+os.GetValue("UBR"));
+            report.AppendLine("Compare after a full sign-out and sign-in. Values do not prove enforcement.");
+            report.AppendLine("1 = set, 0 = off, -1 = absent, 2 = custom. Machine values may also apply.");
+            using(var root=Profile(a)){
+                for(int i=0;i<actions.Length;i++)
+                    report.AppendLine(Rules[i,1]+"   user="+State(root,i)+"   machine="+State(Registry.LocalMachine,i)+"   "+actions[i].Text.Replace("&&","&"));
+                report.AppendLine("NoDrives mask = "+DriveState(a)+"   Taskbar = "+taskState.Text);
+            }
+            using(var d=new Form()){
+                d.Text="Diagnostics | Select and copy with Ctrl+A, Ctrl+C";
+                d.ClientSize=new Size(720,470);d.StartPosition=FormStartPosition.CenterParent;
+                d.Controls.Add(new TextBox{Multiline=true,ReadOnly=true,ScrollBars=ScrollBars.Both,WordWrap=false,Dock=DockStyle.Fill,Font=Font,Text=report.ToString()});
+                d.ShowDialog(this);
+            }
+        }catch(Exception ex){MessageBox.Show(this,ex.Message);}
+    }
     void ShowGuide(){
         MessageBox.Show(this,@"1. Sign in to the target account. Switch to an administrator without signing out.
 2. Choose Reload users and check the target name and account ID (SID).
 3. Choose one restriction, check the confirmation and select Yes to proceed.
 4. Save work. Sign the target user out and back in to check the result.
+
+Taskbar auto-hide requires running from the target desktop with separate admin credentials.
+Select Diagnostics after signing back in to check saved values.
 
 Hide all drives: Enable hides A-Z in This PC. Disable returns to the saved setting. Direct paths can still work.
 
@@ -192,11 +223,12 @@ Not configured = this user has no value for the rule. Windows uses its defaults 
 Protected = the app cannot safely change this row. A backup may be missing or the value may be custom. Ask the administrator who manages it.","User guide | Desktop Policy Manager",MessageBoxButtons.OK,MessageBoxIcon.Information);
     }
     Manager(){
-        Text="Desktop Policy Manager 1.0.3";
+        Text="Desktop Policy Manager 1.1.0";
         Font=new Font("Segoe UI",10);BackColor=Color.FromArgb(245,248,251);
-        StartPosition=FormStartPosition.CenterScreen;ClientSize=new Size(850,700);
+        StartPosition=FormStartPosition.CenterScreen;ClientSize=new Size(850,714);
         AutoScroll=true;AutoScaleMode=AutoScaleMode.Dpi;
         Caption("Desktop Policy Manager",20,14,340,true).Font=new Font(Font.FontFamily,16,FontStyle.Bold);
+        MakeButton("Diagnostics",367,12,142).Click+=delegate{Report();};
         MakeButton("&User guide",520,12,144).Click+=delegate{ShowGuide();};
         MakeButton("Reload users",680,12,144).Click+=delegate{LoadUsers();};
         Caption("Target user",20,61,110,true);
@@ -215,14 +247,17 @@ Protected = the app cannot safely change this row. A backup may be missing or th
         driveStatus=Caption("-",475,560,178,false);
         driveAction=MakeButton("-",657,555,167);
         driveAction.Click+=delegate{Drives();};
-        message.SetBounds(20,599,810,44);message.ForeColor=Color.DarkSlateGray;Controls.Add(message);
-        Caption("Sign out of the target account and back in to check the effect. Company policies may override these settings.",20,645,810,false).Font=new Font(Font.FontFamily,9);
+        Caption("Auto-hide Windows taskbar (current desktop)",20,597,450,false);
+        taskState=Caption("-",475,597,178,false);
+        taskButton=MakeButton("-",657,592,167);taskButton.Click+=delegate{ToggleBar();};
+        message.SetBounds(20,632,810,44);message.ForeColor=Color.DarkSlateGray;Controls.Add(message);
+        Caption("Sign out of the target account and back in to check the effect. Company policies may override these settings.",20,677,810,false).Font=new Font(Font.FontFamily,9);
         users.SelectedIndexChanged+=delegate{UpdateRows();};
         LoadUsers();
     }
     void LoadUsers(){
         users.Items.Clear();
-        foreach(string sid in Registry.Users.GetSubKeyNames()){
+        foreach(string sid in Profiles.GetSubKeyNames()){
             if(!sid.StartsWith("S-1-5-21-") && !sid.StartsWith("S-1-12-1-"))continue;
             if(sid.Contains("_") || sid==admin)continue;
             try{
@@ -234,7 +269,7 @@ Protected = the app cannot safely change this row. A backup may be missing or th
         users.SelectedIndex=-1;UpdateRows();
     }
     void ResetRows(){
-        driveStatus.Text="-";driveAction.Enabled=false;driveAction.Text="-";driveAction.Tag=null;
+        RefreshBar(null);driveStatus.Text="-";driveAction.Enabled=false;driveAction.Text="-";driveAction.Tag=null;
         for(int i=0;i<actions.Length;i++){
             actions[i].Enabled=false;actions[i].Text="-";actions[i].Tag=null;
             states[i].Text="-";actions[i].BackColor=Color.White;actions[i].ForeColor=Color.Black;
@@ -256,15 +291,15 @@ Protected = the app cannot safely change this row. A backup may be missing or th
                     if(can){b.BackColor=s==1?Color.FromArgb(141,60,37):Color.FromArgb(22,88,147);b.ForeColor=Color.White;}
                 }
             }
-            UpdateDrive(a);
+            UpdateDrive(a);RefreshBar(a);
             message.Text="Disable restores the original setting. Pre-existing restrictions without a backup from this edition are protected.";
         }catch(Exception e){ResetRows();message.Text=e.Message;}
     }
     static void Record(Account a,int i,int old,string outcome){
-        using(RegistryKey log=Registry.LocalMachine.CreateSubKey(@"SOFTWARE\OpenDesktopPolicyManager\Audit")){
+        using(RegistryKey log=Machine.CreateSubKey(@"SOFTWARE\OpenDesktopPolicyManager\Audit")){
             string actor=WindowsIdentity.GetCurrent().User.Value;
             string id=DateTime.UtcNow.ToString("yyyyMMddHHmmssfffffff")+"-"+Guid.NewGuid().ToString("N");
-            log.SetValue(id,"1.0.3 | "+actor+" | "+a.Sid+" | "+(i<0?"NoDrives":Rules[i,1])+" | "+old+" | "+outcome);
+            log.SetValue(id,"1.1.0 | "+actor+" | "+a.Sid+" | "+(i==-2?"TaskbarAutoHide":i<0?"NoDrives":Rules[i,1])+" | "+old+" | "+outcome);
             log.Flush();
         }
     }
@@ -287,7 +322,7 @@ Protected = the app cannot safely change this row. A backup may be missing or th
             try { Record(a,i,snapshot[0],"Verified "+(restore?"Disable":"Enable")); }
             catch(Exception){throw new InvalidOperationException("Change verified, but could not save the final audit entry.");}
             UpdateRows();
-            if(actions[i].Tag!=null)message.Text="Verified for "+a.Name+" | "+Rules[i,0]+" | "+states[i].Text;
+            if(actions[i].Tag!=null)message.Text="Registry only: "+states[i].Text+" for "+a.Name+". Save work, sign the target user out and back in, then test.";
         }catch(Exception ex){UpdateRows();MessageBox.Show(this,ex.Message+"\r\nCheck the refreshed status before retrying.","Policy change",MessageBoxButtons.OK,MessageBoxIcon.Warning);}
     }
     [STAThread] static void Main(){

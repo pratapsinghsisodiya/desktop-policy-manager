@@ -2,7 +2,7 @@
 
 A Windows desktop tool for administrators who need to set or restore individual restrictions on a signed-in user's profile. Built with C# and Windows Forms for Windows x64 and .NET Framework 4.8.
 
-**Status** — 1.0.3 release candidate, unsigned. Windows testing and signing approval are pending. This app changes the Windows registry with administrator privileges. Test on a designated non-production PC before deployment.
+**Status** — 1.1.0 release candidate, unsigned. Windows testing and signing approval are pending. This app changes the Windows registry with administrator privileges. Test on a designated non-production PC before deployment.
 
 ## User guide
 
@@ -26,6 +26,12 @@ Select a signed-in user. In **Hide all drives**, choose **Enable** to hide A-Z i
 
 For a previous partial selection, use Disable first. A setting without a matching backup is protected.
 
+## Troubleshooting and taskbar
+
+Use Diagnostics after a full sign-out and sign-in. Compare the user and machine values and verify the desktop separately. The legacy recent documents policy may have no visible effect on modern Start. The network rule removes menu commands only. Test each setting separately.
+
+For taskbar auto-hide, place the files in an administrator-controlled folder readable by the target. From the target desktop launch as administrator using separate admin credentials. Select the target account. Enable auto-hide and move away from the screen edge. Disable to keep the taskbar visible. The app checks the shell owner's SID before changing the interactive session. This is a reversible preference, not an enforced lock.
+
 ## Controls
 
 - Desktop and Explorer context menus, desktop icons, wallpaper controls and theme changes
@@ -43,7 +49,7 @@ dotnet run --project tests/Checks.csproj -c Release
 dotnet build src/DesktopPolicyManager.csproj -c Release
 ```
 
-The checks exercise the transition rules without writing to Windows settings. The desktop output is in `src/bin/Release/net48`. The GitHub Actions workflow builds unsigned artifacts only. Review code and follow local application-control rules before running. Do not weaken Windows security to run a build.
+Checks use temporary test keys under the runner account, separate from live policy settings. The desktop output is in `src/bin/Release/net48`. The GitHub Actions workflow builds unsigned artifacts only. Review code and follow local application-control rules before running. Do not weaken Windows security to run a build.
 
 ## Install and use
 

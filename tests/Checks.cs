@@ -2,6 +2,7 @@ using System;
 using DesktopPolicies;
 class Checks {
     static void Main() {
+        Manager.RegistryTests();
         int[,] cases = { {-1,2,1}, {0,2,1}, {1,-1,-1}, {1,0,0}, {-1,0,1}, {0,-1,1} };
         for (int i=0; i<cases.GetLength(0); i++)
             if (Transition.Next(cases[i,0],cases[i,1]) != cases[i,2])
@@ -23,6 +24,6 @@ class Checks {
             throw new Exception("Unsafe drive change");
         }
         Console.WriteLine("Drive checks passed.");
-        Console.WriteLine("11 policy transition checks passed. No registry access.");
+        Console.WriteLine("11 policy transition checks passed. Production settings untouched.");
     }
 }
