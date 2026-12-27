@@ -2,15 +2,13 @@
 
 A Windows desktop tool for administrators who need to set or restore individual restrictions on a signed-in user's profile. Built with C# and Windows Forms for Windows x64 and .NET Framework 4.8.
 
-**Status** — 1.4.0 release candidate, unsigned. Windows testing and signing approval are pending. This app changes the Windows registry with administrator privileges. Test on a designated non-production PC before deployment.
+**Status** — 1.5.0 release candidate, unsigned. Windows testing and signing approval are pending. This app changes the Windows registry with administrator privileges. Test on a designated non-production PC before deployment.
 
-## Optional branding
+## Private package and audit
 
-Place approved Provider.png (132 x 46) and Customer.png (94 x 56) in the administrator-controlled app folder. The touch screen requires application credentials before Windows elevation. No licence or device activation is required.
+Install DesktopPolicyManager.exe and Audit.xlsx together in a dedicated, administrator-controlled folder under Program Files. Keep the workbook closed during changes. The private executable includes logos and an encrypted application login key. Public CI outputs are unprovisioned and cannot unlock the manager. Windows UAC remains required for elevation. A shared login cannot identify a person.
 
-## Application sign-in
-
-This pilot requires a matching Access.dat, provided separately. The shared application password unlocks a local proof key. It is independent of Windows credentials. The program requests Windows elevation after sign-in only when needed. Only enter Windows credentials into Windows UAC. No device binding or licence activation. Close after use.
+Audit.xlsx is regenerated from local machine history under HKLM\\SOFTWARE\\OpenDesktopPolicyManager\\Audit15 at launch and on policy requests and verification. The workbook records the session user, administrator, application account, device, local time and offset, target name and SID, policy, action and outcome. A request without verification requires investigation. Verification covers registry writes, not visible Windows behavior. User edits to the report are overwritten. Keep the folder private and never publish a customer workbook.
 
 ## User guide
 

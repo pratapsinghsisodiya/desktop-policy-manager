@@ -16,10 +16,10 @@ sealed partial class Manager {
         AddMark(strip,"Customer.png",width-112,5,94,56);
     }
     static void AddMark(Control host,string file,int x,int y,int w,int h){
-        var path=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,file);
-        if(!File.Exists(path))return;
-        if(new FileInfo(path).Length>524288)throw new InvalidOperationException("Logo file too large.");
-        using(var image=Image.FromFile(path)){
+        var bytes=Access.PackagePart(file=="Provider.png"?1:2);
+        if(bytes==null)return;
+        using(var stream=new MemoryStream(bytes))
+        using(var image=Image.FromStream(stream)){
             if(image.Width>1600 || image.Height>1600)throw new InvalidOperationException("Invalid logo dimensions.");
             var mark=new PictureBox{Image=new Bitmap(image),SizeMode=PictureBoxSizeMode.StretchImage};
             mark.SetBounds(x,y,w,h);host.Controls.Add(mark);

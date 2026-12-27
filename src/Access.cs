@@ -10,7 +10,24 @@ using System.Windows.Forms;
 using System.Threading.Tasks;
 namespace DesktopPolicies {
 internal static class Access {
-    const string PublicModulus="vcteOtsHIeGbPA+5bjKTixxCQ9b9WUxrr+rFf9QWu3kDioKmGYN3ThmVXsqlv4BHNl/ORmZYDa/cyuLd5R8nlTwWQOF3x51SmAq/or4eOf6VMzpuidMDakMrFYgNEJmbJvR+pAG/RIaJJg4+KTA0SpTWOjiPNlG1U1Yfh+UbFylGVuvFWABmxubXoJ+FwmKPwNBlv3lK9zJhXKYX8HkAPO+GR0Pd4ZENhoyMI7bC55gNvstLK0Xhy1OmVyft1VSnAadH7JOf7N7YcGSvwmI9kmaYFbNeRClHFiWprp/1ljwN734RpQN/+aRf4KUyopK/QbIFYwjImcixr63Av+FSsw==";
+    const string PublicModulus="2ghFqrp3+KW6nwhUUczz+ISnySr+bd6uNhsxUsf1PTjw0ItR4Qu7NxDr3YuC5qbpsVncILaVJO3ONhqNsgu7J5c461V4h8LbD7iHPgl+WXNpi3b3CSEi0rrguSHbelzcG6grBnwHRmFtlI9sjGX9lTstywKkFdCaopF5ftXIK4Y82qDidb2soaBV2SzHVJ3w2sC3VZNI+ZZ9To7L2lDPFov8c0KjMNKExJa9WDTfqumvQauRE7vN4v9vZv2xCgdNVIiy2zojxhaAD1HmyV/n7wrZKOo4G9dKc3tmoPX6jIAL5heB7xG0h5nWP8u7TTV7C9Rs6hY9y7Vxc3SwdetnXQ==";
+    // Private distribution adds three length-prefixed parts, followed by their total length and DPM5.
+    internal static byte[] PackagePart(int index){
+        using(var stream=File.OpenRead(Application.ExecutablePath))
+        using(var reader=new BinaryReader(stream)){
+            stream.Seek(-8,SeekOrigin.End);
+            int size=reader.ReadInt32();
+            if(reader.ReadInt32()!=0x354D5044 || size<12 || size>1200000 || size>stream.Length-8)return null;
+            stream.Seek(-8-size,SeekOrigin.End);
+            for(int i=0;i<3;i++){
+                int n=reader.ReadInt32();
+                if(n<0 || n>524288 || n>stream.Length-8-stream.Position)throw new InvalidDataException("Invalid package.");
+                if(i==index)return n==0?null:reader.ReadBytes(n);
+                stream.Position+=n;
+            }
+            return null;
+        }
+    }
     internal static bool Elevated(){
         using(var id=WindowsIdentity.GetCurrent())return new WindowsPrincipal(id).IsInRole(WindowsBuiltInRole.Administrator);
     }
@@ -29,7 +46,8 @@ internal static class Access {
     }
     internal static X509Certificate2 Unlock(string user,string password){
         if(string.IsNullOrWhiteSpace(user)||string.IsNullOrEmpty(password)||user.Contains("|")||password.Contains("|")||password.Contains("\0"))return null;
-        var data=File.ReadAllBytes(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"Access.dat"));
+        var data=PackagePart(0);
+        if(data==null)return null;
         if(data.Length>16384)throw new InvalidDataException("Invalid application access file.");
         X509Certificate2 cert=null;
         try{

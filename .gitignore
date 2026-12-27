@@ -16,3 +16,7 @@
 *.zip
 Public.xml
 AssignedPC.txt
+
+Audit.xlsx
+*.pfx
+*.dat

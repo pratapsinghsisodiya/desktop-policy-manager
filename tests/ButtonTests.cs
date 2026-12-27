@@ -1,3 +1,6 @@
+using System.Linq;
+using System.IO.Compression;
+using System.Xml.Linq;
 using System;
 using Microsoft.Win32;
 using System.Windows.Forms;
@@ -40,6 +43,17 @@ sealed partial class Manager {
             for(int i=0;i<13;i++){click(i,true);all|=1<<i;expect(all);}
             for(int i=0;i<13;i++){int r=(i*5)%13;click(r,true);all&=~(1<<r);expect(all);}
             if(d.prompts!=78)throw new Exception("Missing click");
+            using(var stream=System.IO.File.OpenRead(AuditFile))
+            using(var zip=new ZipArchive(stream,ZipArchiveMode.Read))
+            using(var sheet=zip.GetEntry("xl/worksheets/sheet1.xml").Open()){
+                var doc=XDocument.Load(sheet);
+                var ns=doc.Root.Name.Namespace;
+                var rows=doc.Descendants(ns+"row").Skip(1).Select(row=>row.Elements(ns+"c").Select(c=>c.Value).ToArray()).ToArray();
+                if(rows.Length!=104 || rows.Any(r=>r.Length!=10 || r[5]!=a.Name || r[9]!=a.Sid || r[3]=="" || r[0]=="") ||
+                   rows.Count(r=>r[7]=="Enable")!=52 || rows.Count(r=>r[8]=="Requested")!=52 ||
+                   rows.Select(r=>r[6]).Distinct().Count()!=13)throw new Exception("Invalid audit export");
+                Console.WriteLine("104 audit rows verified across all 13 actions.");
+            }
             Console.WriteLine("78 WinForms clicks passed: isolated registry, injected answers and isolated taskbar startup entries. No desktop enforcement claim.");
         }
     }
