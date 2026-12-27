@@ -138,6 +138,13 @@ sealed partial class Manager : Form {
         driveAction.Tag=current;
         driveAction.Enabled=allowed;
     }
+    bool ConfirmAction(string text,string title){
+#if REGISTRY_TEST
+        return TestConfirm(text,title);
+#else
+        return MessageBox.Show(this,text,title,MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)==DialogResult.Yes;
+#endif
+    }
     void Drives(){
         Account a=users.SelectedItem as Account;
         if(a==null || a.Sid==admin){MessageBox.Show(this,"Select a target user first.");return;}
@@ -155,7 +162,7 @@ sealed partial class Manager : Form {
                 int after=Transition.DriveNext(before,saved,expected,request);
                 string question=(restoring?"Disable the drive restriction and return to the saved setting?":"Enable Hide all drives (A-Z) in This PC?")+
                     "\r\n\r\n"+a+"\r\n\r\nThis changes visibility only. Direct file paths can still work.";
-                if(MessageBox.Show(this,question,"Confirm drive visibility",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+                if(!ConfirmAction(question,"Confirm drive visibility"))return;
                 if(DriveState(a)!=before)throw new InvalidOperationException("Drive policy changed. Review again.");
                 Record(a,-1,before,"Requested drive state "+after);
                 if(!restoring){
@@ -313,7 +320,7 @@ Protected = the app cannot safely change this row. A backup may be missing or th
         string prompt=(restore?"Disable this restriction and restore the saved setting?":"Enable this restriction for the selected user?")+"\r\n\r\n"+Rules[i,0]+"\r\n\r\n"+a;
         prompt+="\r\n\r\n"+(restore?"Only this restriction will be removed. Other policies may still apply.":"Only this row will change. The previous setting will be saved.");
         prompt+="\r\n\r\nRegistry value: "+Rules[i,1]+"\r\nAfter change: "+(snapshot[0]!=1?"Enabled":snapshot[1]==0?"Disabled":"Not configured");
-        if(MessageBox.Show(this,prompt,"Confirm policy change",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+        if(!ConfirmAction(prompt,"Confirm policy change"))return;
         try{
             Record(a,i,snapshot[0],"Requested "+(restore?"Disable":"Enable"));
             try { Write(a,i,snapshot[0],snapshot[1]); }

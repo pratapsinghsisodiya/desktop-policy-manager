@@ -29,6 +29,7 @@ sealed partial class Manager {
                         d.users.Items.Add(a);d.users.SelectedIndex=0;
                         if(d.actions.Length!=11 || !d.actions[0].Enabled)throw new Exception("Form initialization failed");
                         Capture(d,"Manager.png");
+                        ButtonTests(a,target,other);
                     }
                     for(int i=0;i<names.Length;i++){
                         string branch=@"Software\Microsoft\Windows\CurrentVersion\Policies\"+(i==8?"ActiveDesktop":"Explorer");

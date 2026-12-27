@@ -21,6 +21,9 @@ sealed partial class Manager {
     Button taskButton;
     Label taskState;
     static AppBar LocalBar(Account a){
+#if REGISTRY_TEST
+        return new AppBar{window=new IntPtr(1)};
+#else
         var bar=new AppBar{size=(uint)Marshal.SizeOf(typeof(AppBar)),window=FindWindow("Shell_TrayWnd",null)};
         uint pid;
         if(bar.window==IntPtr.Zero || GetWindowThreadProcessId(bar.window,out pid)==0)
@@ -35,9 +38,21 @@ sealed partial class Manager {
             }
         }finally{if(token!=IntPtr.Zero)CloseHandle(token);if(proc!=IntPtr.Zero)CloseHandle(proc);}
         return bar;
+#endif
     }
     static int BarFlags(ref AppBar bar){
+#if REGISTRY_TEST
+        return testFlags;
+#else
         return unchecked((int)SHAppBarMessage(4,ref bar).ToUInt64());
+#endif
+    }
+    static bool RequestState(ref AppBar bar){
+#if REGISTRY_TEST
+        testFlags=bar.state.ToInt32();return true;
+#else
+        return SHAppBarMessage(10,ref bar)!=UIntPtr.Zero;
+#endif
     }
     void RefreshBar(Account a){
         taskButton.Enabled=false;taskButton.Text="-";taskState.Text="-";
@@ -56,13 +71,13 @@ sealed partial class Manager {
             var bar=LocalBar(a);
             bool before=(BarFlags(ref bar)&1)!=0;
             if(taskButton.Text!=(before?"Disable":"Enable")){RefreshBar(a);return;}
-            if(MessageBox.Show(this,taskButton.Text+" taskbar auto-hide for "+a.Name+"?\r\nThe taskbar returns at the screen edge. This is a preference the user can change.","Taskbar",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+            if(!ConfirmAction(taskButton.Text+" taskbar auto-hide for "+a.Name+"?\r\nThe taskbar returns at the screen edge. This is a preference the user can change.","Taskbar"))return;
             bar=LocalBar(a);
             int flags=BarFlags(ref bar);
             if(((flags&1)!=0)!=before)throw new InvalidOperationException("Taskbar state changed. Try again.");
             bar.state=new IntPtr(flags^1);
             Record(a,-2,before?1:0,"Requested "+taskButton.Text);
-            if(SHAppBarMessage(10,ref bar)==UIntPtr.Zero)throw new InvalidOperationException("Windows rejected the taskbar change.");
+            if(!RequestState(ref bar))throw new InvalidOperationException("Windows rejected the taskbar change.");
             for(int attempt=0;attempt<10 && ((BarFlags(ref bar)&1)!=0)==before;attempt++) System.Threading.Thread.Sleep(50);
             bar=LocalBar(a);
             if(((BarFlags(ref bar)&1)!=0)==before)

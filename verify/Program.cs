@@ -55,7 +55,18 @@ class PolicyCheck {
             MessageBox.Show("Open normally from the affected standard account. Do not run as administrator.");return 2;
         }
         using(var f=new Form{Text="Desktop Policy Check | Read only | Ctrl+A then Ctrl+C to copy",ClientSize=new Size(800,460),StartPosition=FormStartPosition.CenterScreen}){
-            f.Controls.Add(new TextBox{Text=Snapshot(),ReadOnly=true,Multiline=true,WordWrap=false,ScrollBars=ScrollBars.Both,Dock=DockStyle.Fill,Font=new Font(FontFamily.GenericMonospace,10)});
+            string result=Snapshot();
+            var save=new Button{Text="Save report as text",Dock=DockStyle.Bottom,Height=52};
+            save.Click+=delegate{
+                using(var d=new SaveFileDialog{FileName="PolicyCheck-"+DateTime.Now.ToString("yyyyMMdd-HHmmss")+".txt",Filter="Text|*.txt"}){
+                    if(d.ShowDialog(f)==DialogResult.OK){
+                        try{System.IO.File.WriteAllText(d.FileName,result);}
+                        catch(Exception ex){MessageBox.Show(f,ex.Message);}
+                    }
+                }
+            };
+            f.Controls.Add(new TextBox{Text=result,ReadOnly=true,Multiline=true,WordWrap=false,ScrollBars=ScrollBars.Both,Dock=DockStyle.Fill,Font=new Font(FontFamily.GenericMonospace,10)});
+            f.Controls.Add(save);
             Application.Run(f);
         }
         return 0;
