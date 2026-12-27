@@ -40,3 +40,4 @@ sealed partial class Manager {
         Console.WriteLine("11 registry rules: apply, restore, isolation, conflict and drive read checks passed.");
     }
 }
+}
