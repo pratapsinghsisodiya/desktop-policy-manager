@@ -106,7 +106,9 @@ sealed partial class Manager {
         }
 #if !SETUP
         else {
-        var forgot=button("Forgot password?",29,540,275);
+        info.SetBounds(30,235,498,54);
+        var forgot=button("Forgot password?",535,234,189);
+        forgot.Height=48;
         forgot.TabStop=true;
         forgot.Click+=delegate{
             pass.Clear();d.DialogResult=DialogResult.Cancel;

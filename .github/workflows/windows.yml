@@ -20,6 +20,7 @@ jobs:
           path: |
             **/SignIn.png
             **/Manager.png
+            **/Recovery.png
           if-no-files-found: error
       - run: dotnet build src/DesktopPolicyManager.csproj -c Release
       - run: dotnet build setup/Setup.csproj -c Release
