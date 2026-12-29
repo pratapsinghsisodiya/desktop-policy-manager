@@ -4,6 +4,8 @@ using Microsoft.Win32;
 using DesktopPolicies;
 class InstallTests {
     internal static void Run(){
+        if(!String.IsNullOrEmpty(Environment.GetEnvironmentVariable("GITHUB_WORKSPACE")))
+            Directory.SetCurrentDirectory(Environment.GetEnvironmentVariable("GITHUB_WORKSPACE"));
         string path=@"Software\DpmSetupTest"+Guid.NewGuid().ToString("N");
         string tmp=Path.GetTempFileName(),pass=Guid.NewGuid().ToString("N");
         try{
@@ -26,7 +28,7 @@ class InstallTests {
                     using(var k=root.OpenSubKey(Installation.Root))
                         File.WriteAllBytes("sample.dpapi",(byte[])k.GetValue("Credential"));
                 }
-                if(Installation.Load||!Installation.Load(root,tmp,tmp))throw new Exception("Location check failed");
+                if(Installation.Load(root,tmp,tmp+".other")||!Installation.Load(root,tmp,tmp))throw new Exception("Location check failed");
                 using(var cert=Access.Unlock("OperatorTest",pass))
                     if(cert==null || Access.Unlock("Other",pass)!=null || Access.Unlock("OperatorTest","bad password")!=null)
                         throw new Exception("Login check failed");
