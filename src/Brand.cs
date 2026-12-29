@@ -26,7 +26,7 @@ sealed partial class Manager {
             mark.Disposed+=delegate{mark.Image.Dispose();};
         }
     }
-    static Form Welcome(){
+    static Form Welcome(Action<string> reset=null){
         var d=new Form{Text="Desktop Policy Manager | Sign in",ClientSize=new Size(756,625),AutoScroll=true,
             StartPosition=FormStartPosition.CenterScreen,MaximizeBox=true,MinimizeBox=false,BackColor=Color.White,Font=new Font("Segoe UI",11),AutoScaleMode=AutoScaleMode.Dpi};
         Brand(d,756,"Desktop Policy Manager");
@@ -67,10 +67,20 @@ sealed partial class Manager {
         };
         button("Clear",659,540,64).Click+=delegate{if(field.ReadOnly)return;field.Clear();field.Focus();};
 #if SETUP
+        bool configure=true;
+#else
+        bool configure=reset!=null;
+#endif
+        if(configure){
         d.Text="Desktop Policy Manager | Setup";
         foreach(Control c in d.Controls)if(c.Text.StartsWith("Application sign-in"))c.Text="Create your application login for this PC. Use a separate password.";
         login.Text="Next";
         info.Text="Use at least 12 characters. Keep this password with authorized staff.";
+        if(reset!=null){
+            d.Text="Desktop Policy Manager | Reset password";
+            foreach(Control c in d.Controls)if(c.Text.StartsWith("Create your"))c.Text="IT verified. Choose a new application password for the existing user ID.";
+            user.Text=Access.LoginName;user.ReadOnly=true;field=pass;
+        }
         string initial=null;
         login.Click+=delegate{
             if(initial==null){
@@ -78,16 +88,30 @@ sealed partial class Manager {
                    String.IsNullOrWhiteSpace(pass.Text)||pass.Text.Length<12||pass.Text.Contains("|")){
                     MessageBox.Show(d,"Enter an ID without outer spaces and a password of at least 12 characters. Avoid |.");return;
                 }
-                initial=pass.Text;pass.Clear();user.ReadOnly=true;login.Text="Install";
-                info.Text="Enter the same password again, then tap Install.";pass.Focus();return;
+                initial=pass.Text;pass.Clear();user.ReadOnly=true;login.Text=reset==null?"Install":"Reset";
+                info.Text="Enter the same password again, then confirm.";pass.Focus();return;
             }
             if(pass.Text!=initial){pass.Clear();info.Text="Passwords differ. Re-enter your password or cancel and start again.";pass.Focus();return;}
             login.Enabled=false;
-            try{Install(user.Text,pass.Text);d.DialogResult=DialogResult.OK;}
-            catch(Exception e){MessageBox.Show(d,e.Message,"Setup stopped");d.DialogResult=DialogResult.Cancel;}
+            try{
+#if SETUP
+                Install(user.Text,pass.Text);
+#else
+                reset(pass.Text);
+#endif
+                d.DialogResult=DialogResult.OK;}
+            catch(Exception e){MessageBox.Show(d,e.Message,"Desktop Policy Manager");d.DialogResult=DialogResult.Cancel;}
             finally{pass.Clear();initial=null;}
         };
-#else
+        }
+#if !SETUP
+        else {
+        var forgot=button("Forgot password?",29,540,275);
+        forgot.TabStop=true;
+        forgot.Click+=delegate{
+            pass.Clear();d.DialogResult=DialogResult.Cancel;
+            StartRecovery();
+        };
         int failures=0;
         login.Click+=delegate{
             try{
@@ -102,8 +126,9 @@ sealed partial class Manager {
             }catch(Exception){MessageBox.Show(d,"Sign-in unavailable. Contact IT.");d.DialogResult=DialogResult.Cancel;}
             finally{login.Enabled=true;}
         };
+        }
 #endif
-        d.Shown+=delegate{user.Focus();};
+        d.Shown+=delegate{if(reset!=null)pass.Focus();else user.Focus();};
         return d;
     }
 }

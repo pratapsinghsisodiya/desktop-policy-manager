@@ -36,7 +36,41 @@ internal static class Installation {
             }catch(CryptographicException){return false;}
         }
     }
-#if SETUP || REGISTRY_TEST
+
+    internal static byte[] Migrate(byte[] existing,byte[] original,byte[] replacement){
+        using(var h=SHA256.Create()){
+            var data=ProtectedData.Unprotect(existing,h.ComputeHash(original),DataProtectionScope.LocalMachine);
+            try{return ProtectedData.Protect(data,h.ComputeHash(replacement),DataProtectionScope.LocalMachine);}
+            finally{Array.Clear(data,0,data.Length);}
+        }
+    }
+    internal static bool Authorized(bool elevated,string enrolled,string current,string verified){
+        return elevated && !String.IsNullOrEmpty(enrolled) && enrolled==current && current==verified;
+    }
+    internal static void ReplacePassword(RegistryKey root,string exe,string password,string verified){
+        using(var id=System.Security.Principal.WindowsIdentity.GetCurrent())
+        using(var k=root.OpenSubKey(Root,true)){
+            var expected=k.GetValue("RecoverySid") as string;
+#if REGISTRY_TEST
+            bool elevated=true;
+#else
+            bool elevated=Access.Elevated();
+#endif
+            if(!Authorized(elevated,expected,id.User.Value,verified))throw new UnauthorizedAccessException("IT account required.");
+            if(!Load(root,exe,exe))throw new InvalidOperationException("Registration unavailable.");
+            var name=Access.LoginName;
+            using(var old=Access.Unlock(name,password))if(old!=null)throw new ArgumentException("Choose a different password.");
+            var previous=(byte[])k.GetValue("Credential");
+            var next=Protect(name,password,File.ReadAllBytes(exe));
+            try{
+                k.SetValue("Credential",next,RegistryValueKind.Binary);k.Flush();
+                if(!Load(root,exe,exe))throw new IOException("Registration check failed.");
+                using(var check=Access.Unlock(name,password))if(check==null)throw new IOException("Verification failed.");
+            }catch{
+                k.SetValue("Credential",previous,RegistryValueKind.Binary);k.Flush();Load(root,exe,exe);throw;
+            }
+        }
+    }
     internal static byte[] Protect(string name,string password,byte[] exe){
         if(String.IsNullOrWhiteSpace(name)||name.Trim()!=name||name.Contains("|")||name.Length>64||
            String.IsNullOrWhiteSpace(password)||password.Length<12||password.Length>128||password.Contains("|"))
@@ -69,6 +103,6 @@ internal static class Installation {
             w.Write((int)output.Position-program.Length);w.Write(0x354D5044);w.Flush();return output.ToArray();
         }
     }
-#endif
+
 }
 }

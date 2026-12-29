@@ -26,9 +26,10 @@ sealed partial class Manager {
         string status=outcome.StartsWith("Requested")?"Requested":outcome.StartsWith("Verified")?(i==-2?"Startup entry verified":"Registry verified"):"Error - check state";
         using(var actor=WindowsIdentity.GetCurrent())
         using(var log=Machine.CreateSubKey(History)){
+            if(i==-3){op="Reset password";status=outcome;}
             var row=new[]{now.ToString("yyyy-MM-dd HH:mm:ss.fff zzz",CultureInfo.InvariantCulture),Environment.MachineName,
                 user==""?"Unavailable":domain==""?user:domain+"\\"+user,actor.Name,Access.LoginName,a.Name??a.Sid,
-                i==-2?"Hide taskbar":i==-1?"Hide all drives":Rules[i,0],op,status,a.Sid};
+                i==-3?"Application access":i==-2?"Hide taskbar":i==-1?"Hide all drives":Rules[i,0],op,status,a.Sid};
             log.SetValue(now.UtcDateTime.Ticks.ToString("D19")+"-"+Guid.NewGuid().ToString("N"),row,RegistryValueKind.MultiString);
             log.Flush();
         }

@@ -29,6 +29,7 @@ sealed partial class Manager {
             Create(book,Convert.FromBase64String(WorkbookTemplate.Blank));
             using(var k=Registry.LocalMachine.CreateSubKey(Installation.Root)){
                 registered=true;
+                k.SetValue("RecoverySid",System.Security.Principal.WindowsIdentity.GetCurrent().User.Value);
                 k.SetValue("Credential",binding,RegistryValueKind.Binary);k.Flush();
             }
             if(!Installation.Load(Registry.LocalMachine,Installation.PathToApp,Installation.PathToApp))throw new IOException("Registration verification failed.");
@@ -38,6 +39,32 @@ sealed partial class Manager {
             File.Delete(book);File.Delete(Installation.PathToApp);Directory.Delete(Installation.Folder);throw;
         }
     }
+    static void Upgrade(RegistryKey k,string sid){
+        if(k.GetValue("RecoverySid")!=null)throw new InvalidOperationException("Already installed. Use Forgot password on the sign-in page.");
+        string path=Installation.PathToApp;
+        if(!Installation.Load(Registry.LocalMachine,path,path))throw new InvalidOperationException("Existing installation could not be verified.");
+        if(MessageBox.Show("Upgrade the existing installation in place? Your application login, policy settings and audit records will stay unchanged.","Upgrade to 1.7.0",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;
+        byte[] app;
+        using(var s=Assembly.GetExecutingAssembly().GetManifestResourceStream("ManagerBinary"))
+        using(var r=new BinaryReader(s))
+            app=Installation.Package(r.ReadBytes((int)s.Length),Access.PackagePart(1),Access.PackagePart(2));
+        var old=(byte[])k.GetValue("Credential");
+        var next=Installation.Migrate(old,File.ReadAllBytes(path),app);
+        string tmp=path+"."+Guid.NewGuid().ToString("N"),backup=tmp+".bak";
+        Create(tmp,app);
+        try{
+            File.Replace(tmp,path,backup);
+            try{
+                k.SetValue("Credential",next,RegistryValueKind.Binary);k.SetValue("RecoverySid",sid);k.Flush();
+                if(!Installation.Load(Registry.LocalMachine,path,path))throw new IOException("Upgrade verification failed.");
+            }catch{
+                File.Replace(backup,path,null);k.SetValue("Credential",old,RegistryValueKind.Binary);
+                k.DeleteValue("RecoverySid",false);k.Flush();throw;
+            }
+            File.Delete(backup);
+            MessageBox.Show("Upgrade complete. Open the installed app normally.");
+        }finally{if(File.Exists(tmp))File.Delete(tmp);}
+    }
     [STAThread] static void Main(){
         Application.EnableVisualStyles();
         try{
@@ -46,10 +73,16 @@ sealed partial class Manager {
             bool first;
             using(var guard=new System.Threading.Mutex(true,@"Global\DesktopPolicyManager_v1",out first)){
                 if(!first)throw new InvalidOperationException("Close the other manager or setup first.");
+                using(var actor=System.Security.Principal.WindowsIdentity.GetCurrent()){
+                    if(actor.IsSystem)throw new InvalidOperationException("Use a named Windows administrator account.");
+                    if(MessageBox.Show("Use "+actor.Name+" as the only IT administrator for password recovery? Choose No to cancel.","Confirm recovery account",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+                    using(var registration=Registry.LocalMachine.OpenSubKey(Installation.Root,true))
+                        if(registration!=null){Upgrade(registration,actor.User.Value);return;}
+                }
                 CheckTarget();
                 using(var dialog=Welcome()){
                     if(dialog.ShowDialog()==DialogResult.OK)
-                        MessageBox.Show("Installed and login verified. Keep setup with IT. Open the manager normally from:\r\n"+Installation.PathToApp,"Desktop Policy Manager 1.6.0");
+                        MessageBox.Show("Installed and login verified. Keep setup with IT. Open the manager normally from:\r\n"+Installation.PathToApp,"Desktop Policy Manager 1.7.0");
                 }
             }
         }catch(Exception e){MessageBox.Show(e.Message,"Setup stopped");}

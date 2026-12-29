@@ -7,9 +7,9 @@ using System.Threading;
 using System.Reflection;
 [assembly: AssemblyProduct("Desktop Policy Manager")]
 [assembly: AssemblyDescription("Per-user Windows desktop restrictions and recovery")]
-[assembly: AssemblyFileVersion("1.6.0.0")]
+[assembly: AssemblyFileVersion("1.7.0.0")]
 [assembly: AssemblyTitle("Desktop Policy Manager")]
-[assembly: AssemblyVersion("1.6.0.0")]
+[assembly: AssemblyVersion("1.7.0.0")]
 
 namespace DesktopPolicies {
 sealed partial class Manager : Form {
@@ -191,7 +191,7 @@ sealed partial class Manager : Form {
         if(a==null){MessageBox.Show(this,"Select a user first.");return;}
         try{
             UpdateRows();
-            var report=new System.Text.StringBuilder("Desktop Policy Manager 1.6.0 | Registry snapshot (no user names)\r\n");
+            var report=new System.Text.StringBuilder("Desktop Policy Manager 1.7.0 | Registry snapshot (no user names)\r\n");
             using(var os=Machine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion"))
                 report.AppendLine(os.GetValue("EditionID")+" "+os.GetValue("DisplayVersion")+" build "+os.GetValue("CurrentBuildNumber")+"."+os.GetValue("UBR"));
             report.AppendLine("Compare after a full sign-out and sign-in. Values do not prove enforcement.");
@@ -230,7 +230,7 @@ Not configured = this user has no value for the rule. Windows uses its defaults 
 Protected = the app cannot safely change this row. A backup may be missing or the value may be custom. Ask the administrator who manages it.","User guide | Desktop Policy Manager",MessageBoxButtons.OK,MessageBoxIcon.Information);
     }
     Manager(){
-        Text="Desktop Policy Manager 1.6.0";
+        Text="Desktop Policy Manager 1.7.0";
         Font=new Font("Segoe UI",10);BackColor=Color.FromArgb(245,248,251);
         StartPosition=FormStartPosition.CenterScreen;ClientSize=new Size(850,741);
         AutoScroll=true;AutoScaleMode=AutoScaleMode.Dpi;
@@ -308,7 +308,7 @@ Protected = the app cannot safely change this row. A backup may be missing or th
         using(RegistryKey log=Machine.CreateSubKey(@"SOFTWARE\OpenDesktopPolicyManager\Audit")){
             string actor=WindowsIdentity.GetCurrent().User.Value;
             string id=DateTime.UtcNow.ToString("yyyyMMddHHmmssfffffff")+"-"+Guid.NewGuid().ToString("N");
-            log.SetValue(id,"1.6.0 | "+actor+" | "+a.Sid+" | "+(i==-2?"HideTaskbar":i<0?"NoDrives":Rules[i,1])+" | "+old+" | "+outcome);
+            log.SetValue(id,"1.7.0 | "+actor+" | "+a.Sid+" | "+(i==-2?"HideTaskbar":i<0?"NoDrives":Rules[i,1])+" | "+old+" | "+outcome);
             log.Flush();
             WriteAudit(a,i,old,outcome);
         }
@@ -343,6 +343,8 @@ Protected = the app cannot safely change this row. A backup may be missing or th
                 return;
             }
             if(args.Length==1 && args[0]=="--taskbar"){RunBar();return;}
+            if(args.Length==1 && args[0]=="--recover"){Recovery();return;}
+            var initialBinding=Microsoft.Win32.Registry.GetValue(@"HKEY_LOCAL_MACHINE\"+Installation.Root,"Credential",null) as byte[];
             if(args.Length==0){
                 using(var welcome=Welcome()){
                     if(welcome.ShowDialog()!=DialogResult.OK)return;
@@ -356,6 +358,9 @@ Protected = the app cannot safely change this row. A backup may be missing or th
             bool first;
             using(Mutex guard=new Mutex(true,@"Global\DesktopPolicyManager_v1",out first)){
                 if(!first){MessageBox.Show("Close the other policy manager first.");return;}
+                var current=Microsoft.Win32.Registry.GetValue(@"HKEY_LOCAL_MACHINE\"+Installation.Root,"Credential",null) as byte[];
+                if(initialBinding==null || current==null || !System.Linq.Enumerable.SequenceEqual(initialBinding,current))
+                    throw new InvalidOperationException("Sign-in changed. Open the app again.");
                 ExportAudit();
                 Application.Run(new Manager());
             }
