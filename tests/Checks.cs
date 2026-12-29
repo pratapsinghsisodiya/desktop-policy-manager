@@ -20,6 +20,8 @@ class Checks {
             }
         }
         Console.WriteLine("Test key proof accepted, alternate key and replay rejected.");
+        InstallTests.Run();
+        if(Environment.GetEnvironmentVariable("DPM_FOREIGN")=="1")return;
         Manager.RegistryTests();
         int[,] cases = { {-1,2,1}, {0,2,1}, {1,-1,-1}, {1,0,0}, {-1,0,1}, {0,-1,1} };
         for (int i=0; i<cases.GetLength(0); i++)

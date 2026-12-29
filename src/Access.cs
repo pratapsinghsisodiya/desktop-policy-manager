@@ -10,7 +10,12 @@ using System.Windows.Forms;
 using System.Threading.Tasks;
 namespace DesktopPolicies {
 internal static class Access {
-    const string PublicModulus="2ghFqrp3+KW6nwhUUczz+ISnySr+bd6uNhsxUsf1PTjw0ItR4Qu7NxDr3YuC5qbpsVncILaVJO3ONhqNsgu7J5c461V4h8LbD7iHPgl+WXNpi3b3CSEi0rrguSHbelzcG6grBnwHRmFtlI9sjGX9lTstywKkFdCaopF5ftXIK4Y82qDidb2soaBV2SzHVJ3w2sC3VZNI+ZZ9To7L2lDPFov8c0KjMNKExJa9WDTfqumvQauRE7vN4v9vZv2xCgdNVIiy2zojxhaAD1HmyV/n7wrZKOo4G9dKc3tmoPX6jIAL5heB7xG0h5nWP8u7TTV7C9Rs6hY9y7Vxc3SwdetnXQ==";
+    internal static string LoginName="Unconfigured";
+    static string PublicModulus;
+    static byte[] loginKey;
+    internal static void Bind(string name,string modulus,byte[] key){
+        LoginName=name;PublicModulus=modulus;loginKey=key;
+    }
     // Private distribution adds three length-prefixed parts, followed by their total length and DPM5.
     internal static byte[] PackagePart(int index){
         using(var stream=File.OpenRead(Application.ExecutablePath))
@@ -34,7 +39,7 @@ internal static class Access {
     internal static byte[] Challenge(){
         var bytes=new byte[32];using(var rng=RandomNumberGenerator.Create())rng.GetBytes(bytes);return bytes;
     }
-    internal static bool Verify(byte[] challenge,byte[] signature){return VerifyWith(PublicModulus,challenge,signature);}
+    internal static bool Verify(byte[] challenge,byte[] signature){return PublicModulus!=null && VerifyWith(PublicModulus,challenge,signature);}
     internal static bool VerifyWith(string modulus,byte[] challenge,byte[] signature){
         using(var key=new RSACng()){
             key.ImportParameters(new RSAParameters{Modulus=Convert.FromBase64String(modulus),Exponent=new byte[]{1,0,1}});
@@ -46,12 +51,13 @@ internal static class Access {
     }
     internal static X509Certificate2 Unlock(string user,string password){
         if(string.IsNullOrWhiteSpace(user)||string.IsNullOrEmpty(password)||user.Contains("|")||password.Contains("|")||password.Contains("\0"))return null;
-        var data=PackagePart(0);
+        if(user!=LoginName)return null;
+        var data=loginKey;
         if(data==null)return null;
         if(data.Length>16384)throw new InvalidDataException("Invalid application access file.");
         X509Certificate2 cert=null;
         try{
-            cert=new X509Certificate2(data,user+"|"+password,X509KeyStorageFlags.EphemeralKeySet);
+            cert=new X509Certificate2(data,Installation.KeyPassword(user,password,PublicModulus),X509KeyStorageFlags.EphemeralKeySet);
             byte[] test=Challenge();
             if(Verify(test,Sign(cert,test)))return cert;
         }catch(CryptographicException){}

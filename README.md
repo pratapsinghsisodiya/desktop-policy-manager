@@ -2,11 +2,13 @@
 
 A Windows desktop tool for administrators who need to set or restore individual restrictions on a signed-in user's profile. Built with C# and Windows Forms for Windows x64 and .NET Framework 4.8.
 
-**Status** — 1.5.0 release candidate, unsigned. Windows testing and signing approval are pending. This app changes the Windows registry with administrator privileges. Test on a designated non-production PC before deployment.
+**Status** — 1.6.0 release candidate, unsigned. Windows testing and signing approval are pending. This app changes the Windows registry with administrator privileges. Test on a designated non-production PC before deployment.
 
 ## Private package and audit
 
-Install DesktopPolicyManager.exe and Audit.xlsx together in a dedicated, administrator-controlled folder under Program Files. Keep the workbook closed during changes. The private executable includes logos and an encrypted application login key. Public CI outputs are unprovisioned and cannot unlock the manager. Windows UAC remains required for elevation. A shared login cannot identify a person.
+IT runs the packaged setup once with Windows administrator approval. Choose one application login per PC, with a password of 12 or more characters. Keep the installer with IT. A personal Windows login is still needed for attribution. The installed executable checks its Program Files path and machine-protected registration before normal launch, elevation and taskbar startup. Public unsigned build artifacts omit the private branding package.
+
+Keep Audit.xlsx closed while using the manager. Copying the workbook does not protect the data in it. The registration prevents ordinary file copying and does not prevent an administrator rebuilding the open source program, reimaging a machine or deploying a fresh installation. There is no licensing server or password reset in this test build.
 
 Audit.xlsx is regenerated from local machine history under HKLM\\SOFTWARE\\OpenDesktopPolicyManager\\Audit15 at launch and on policy requests and verification. The workbook records the session user, administrator, application account, device, local time and offset, target name and SID, policy, action and outcome. A request without verification requires investigation. Verification covers registry writes, not visible Windows behavior. User edits to the report are overwritten. Keep the folder private and never publish a customer workbook.
 

@@ -49,7 +49,7 @@ sealed partial class Manager {
                 var doc=XDocument.Load(sheet);
                 var ns=doc.Root.Name.Namespace;
                 var rows=doc.Descendants(ns+"row").Skip(1).Select(row=>row.Elements(ns+"c").Select(c=>c.Value).ToArray()).ToArray();
-                if(rows.Length!=104 || rows.Any(r=>r.Length!=10 || r[5]!=a.Name || r[9]!=a.Sid || r[3]=="" || r[0]=="") ||
+                if(rows.Length!=104 || rows.Any(r=>r.Length!=10 || r[4]!="OperatorTest" || r[5]!=a.Name || r[9]!=a.Sid || r[3]=="" || r[0]=="") ||
                    rows.Count(r=>r[7]=="Enable")!=52 || rows.Count(r=>r[8]=="Requested")!=52 ||
                    rows.Select(r=>r[6]).Distinct().Count()!=13)throw new Exception("Invalid audit export");
                 Console.WriteLine("104 audit rows verified across all 13 actions.");

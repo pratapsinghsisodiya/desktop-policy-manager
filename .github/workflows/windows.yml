@@ -22,6 +22,12 @@ jobs:
             **/Manager.png
           if-no-files-found: error
       - run: dotnet build src/DesktopPolicyManager.csproj -c Release
+      - run: dotnet build setup/Setup.csproj -c Release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DesktopPolicyManagerSetup-unsigned
+          path: setup/bin/Release/net48/DesktopPolicyManagerSetup.exe
+          if-no-files-found: error
       - run: dotnet run --project verify/Check.csproj -c Release -- --check
       - uses: actions/upload-artifact@v4
         with:
@@ -37,3 +43,28 @@ jobs:
             LICENSE
             README.md
           if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: synthetic-copy-test
+          path: |
+            sample.bin
+            sample.dpapi
+          retention-days: 1
+          if-no-files-found: error
+  copy-test:
+    needs: build
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/download-artifact@v4
+        with:
+          name: synthetic-copy-test
+      - run: dotnet run --project tests/Checks.csproj -c Release
+        env:
+          DPM_FOREIGN: '1'

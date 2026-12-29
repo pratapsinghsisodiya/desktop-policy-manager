@@ -39,7 +39,7 @@ sealed partial class Manager {
         var pass=new TextBox{Font=user.Font,MaxLength=128,UseSystemPasswordChar=true};
         user.SetBounds(151,119,373,46);pass.SetBounds(151,181,373,46);d.Controls.AddRange(new Control[]{user,pass});
         TextBox field=user;
-        user.Enter+=delegate{field=user;};pass.Enter+=delegate{field=pass;};
+        user.Enter+=delegate{field=user.ReadOnly?pass:user;};pass.Enter+=delegate{field=pass;};
         Func<string,int,int,int,Button> button=(text,x,y,w)=>{
             var b=new Button{Text=text,ForeColor=Navy,FlatStyle=FlatStyle.Flat,BackColor=Color.FromArgb(240,245,250),TabStop=false};
             b.FlatAppearance.BorderSize=0;b.SetBounds(x,y,w,52);d.Controls.Add(b);return b;
@@ -52,7 +52,7 @@ sealed partial class Manager {
         string[] rows={"1234567890","qwertyuiop","asdfghjkl","zxcvbnm","@#$!%+-_."};
         for(int r=0;r<rows.Length;r++)for(int i=0;i<rows[r].Length;i++){
             var key=button(rows[r][i].ToString(),29+70*i,292+62*r,64);
-            key.Click+=delegate{field.Focus();if(field.TextLength-field.SelectionLength<field.MaxLength)field.SelectedText=key.Text;};
+            key.Click+=delegate{if(field.ReadOnly)return;field.Focus();if(field.TextLength-field.SelectionLength<field.MaxLength)field.SelectedText=key.Text;};
         }
         var shift=button("ABC",519,478,100);
         shift.Click+=delegate{
@@ -62,10 +62,32 @@ sealed partial class Manager {
             shift.Text=upper?"abc":"ABC";field.Focus();
         };
         button("Erase",627,478,96).Click+=delegate{
-            field.Focus();if(field.SelectionLength==0 && field.SelectionStart>0)field.Select(field.SelectionStart-1,1);
+            if(field.ReadOnly)return;field.Focus();if(field.SelectionLength==0 && field.SelectionStart>0)field.Select(field.SelectionStart-1,1);
             field.SelectedText="";
         };
-        button("Clear",659,540,64).Click+=delegate{field.Clear();field.Focus();};
+        button("Clear",659,540,64).Click+=delegate{if(field.ReadOnly)return;field.Clear();field.Focus();};
+#if SETUP
+        d.Text="Desktop Policy Manager | Setup";
+        foreach(Control c in d.Controls)if(c.Text.StartsWith("Application sign-in"))c.Text="Create your application login for this PC. Use a separate password.";
+        login.Text="Next";
+        info.Text="Use at least 12 characters. Keep this password with authorized staff.";
+        string initial=null;
+        login.Click+=delegate{
+            if(initial==null){
+                if(String.IsNullOrWhiteSpace(user.Text)||user.Text.Trim()!=user.Text||user.Text.Contains("|")||
+                   String.IsNullOrWhiteSpace(pass.Text)||pass.Text.Length<12||pass.Text.Contains("|")){
+                    MessageBox.Show(d,"Enter an ID without outer spaces and a password of at least 12 characters. Avoid |.");return;
+                }
+                initial=pass.Text;pass.Clear();user.ReadOnly=true;login.Text="Install";
+                info.Text="Enter the same password again, then tap Install.";pass.Focus();return;
+            }
+            if(pass.Text!=initial){pass.Clear();info.Text="Passwords differ. Re-enter your password or cancel and start again.";pass.Focus();return;}
+            login.Enabled=false;
+            try{Install(user.Text,pass.Text);d.DialogResult=DialogResult.OK;}
+            catch(Exception e){MessageBox.Show(d,e.Message,"Setup stopped");d.DialogResult=DialogResult.Cancel;}
+            finally{pass.Clear();initial=null;}
+        };
+#else
         int failures=0;
         login.Click+=delegate{
             try{
@@ -77,9 +99,10 @@ sealed partial class Manager {
                 info.Text="Incorrect application ID or password. Check capital letters and try again.";
                 if(++failures>=3){MessageBox.Show(d,"Sign-in failed. The app will close.");d.DialogResult=DialogResult.Cancel;}
                 pass.Focus();
-            }catch(Exception){MessageBox.Show(d,"Cannot read the application access file. Extract the full ZIP again.");d.DialogResult=DialogResult.Cancel;}
+            }catch(Exception){MessageBox.Show(d,"Sign-in unavailable. Contact IT.");d.DialogResult=DialogResult.Cancel;}
             finally{login.Enabled=true;}
         };
+#endif
         d.Shown+=delegate{user.Focus();};
         return d;
     }

@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+<PropertyGroup><TargetFramework>net48</TargetFramework><OutputType>WinExe</OutputType>
+<PlatformTarget>x64</PlatformTarget><UseWindowsForms>true</UseWindowsForms>
+<AssemblyName>DesktopPolicyManagerSetup</AssemblyName><Version>1.6.0</Version>
+<DefineConstants>SETUP</DefineConstants><ApplicationManifest>setup.manifest</ApplicationManifest></PropertyGroup>
+<ItemGroup>
+<Reference Include="System.Security"/>
+<Compile Include="../src/Brand.cs;../src/Installation.cs;../src/Access.cs;../src/WorkbookTemplate.cs" />
+<EmbeddedResource Include="../src/bin/Release/net48/DesktopPolicyManager.exe" LogicalName="ManagerBinary"/>
+</ItemGroup>
+</Project>
