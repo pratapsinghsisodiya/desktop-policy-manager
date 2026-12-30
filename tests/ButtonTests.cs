@@ -7,6 +7,29 @@ using System.Windows.Forms;
 namespace DesktopPolicies {
 sealed partial class Manager {
     
+    internal static void BarEventsTest(){
+        using(var probe=new Form{ShowInTaskbar=false,Opacity=0.01})
+        using(var other=new Form{ShowInTaskbar=false,Opacity=0.01})
+        using(var monitor=new BarMonitor()){
+            monitor.TestWindow=probe.Handle;
+            monitor.Watch((uint)System.Diagnostics.Process.GetCurrentProcess().Id);
+            if(!monitor.Listening)throw new Exception("No window events");
+            other.Show();
+
+            for(int i=0;i<20;i++){
+                int previous=monitor.Hits;ShowWindowAsync(probe.Handle,4);
+                var watch=System.Diagnostics.Stopwatch.StartNew();
+                while(watch.ElapsedMilliseconds<2000 && (monitor.Hits<=previous||IsWindowVisible(probe.Handle))){
+                    Application.DoEvents();System.Threading.Thread.Sleep(2);
+                }
+                if(IsWindowVisible(probe.Handle)||monitor.Hits<=previous||!IsWindowVisible(other.Handle))throw new Exception("Window event isolation "+i);
+            }
+            monitor.Dispose();ShowWindowAsync(probe.Handle,4);
+            for(int i=0;i<15;i++){Application.DoEvents();System.Threading.Thread.Sleep(5);}
+            if(!IsWindowVisible(probe.Handle))throw new Exception("Restore failed");
+            Console.WriteLine("20 test-window reveals passed; second window unaffected; visibility restored.");
+        }
+    }
     bool approve;
     int prompts;
     bool TestConfirm(string text,string title){

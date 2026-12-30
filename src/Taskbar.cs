@@ -32,7 +32,7 @@ sealed partial class Manager {
         if(a==null || a.Sid==admin)return;
         try{
             bool on=Configured(a);
-            taskState.Text=on?"Enabled at login":"Disabled";
+            taskState.Text=on?HelperStatus(a):"Disabled";
             taskButton.Text=on?"Disable":"Enable";taskButton.Enabled=true;
         }catch(Exception){taskState.Text="Unavailable";}
     }
@@ -82,23 +82,126 @@ sealed partial class Manager {
             }
         }
     }
+    const string LiveKey=@"Software\OpenDesktopPolicyManager\TaskbarSession";
+    static string HelperStatus(Account a){
+#if REGISTRY_TEST
+        return "Enabled at login";
+#else
+        try{
+            using(var k=Profiles.OpenSubKey(a.Sid+"\\"+LiveKey)){
+                if(k!=null && k.GetValue("Pid") is int){
+                    using(var p=Process.GetProcessById((int)k.GetValue("Pid"))){
+                        if(p.ProcessName=="DesktopPolicyManager" && p.StartTime.ToUniversalTime().Ticks==(long)k.GetValue("Start"))
+                            return (string)k.GetValue("State","Starting");
+                    }
+                }
+            }
+        }catch(Exception){}
+        return "Not running";
+#endif
+    }
+    static void EnsureHelper(){
+        try{
+            if(Access.Elevated() || Startup(Registry.CurrentUser)!=BarCommand)return;
+            System.Threading.Mutex running;
+            if(System.Threading.Mutex.TryOpenExisting(@"Local\DesktopPolicyManager.Taskbar",out running)){running.Dispose();return;}
+            using(var p=Process.Start(new ProcessStartInfo(Application.ExecutablePath,"--taskbar"){UseShellExecute=false})){}
+        }catch(Exception){}
+    }
+    delegate void EventCallback(IntPtr hook,uint kind,IntPtr hwnd,int obj,int child,uint thread,uint time);
+    [DllImport("user32.dll")] static extern IntPtr SetWinEventHook(uint min,uint max,IntPtr module,EventCallback callback,uint pid,uint thread,uint flags);
+    [DllImport("user32.dll")] static extern bool UnhookWinEvent(IntPtr hook);
+    [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h,System.Text.StringBuilder name,int length);
+    sealed class BarMonitor:IDisposable {
+        readonly EventCallback callback;
+        uint owner;
+        IntPtr show,uncloak;
+        internal bool Listening {get{return show!=IntPtr.Zero;}}
+#if REGISTRY_TEST
+        internal IntPtr TestWindow;
+        internal int Hits;
+#endif
+        internal BarMonitor(){callback=OnWindow;}
+        internal void Watch(uint pid){
+            if(pid==owner && Listening)return;
+            Dispose();owner=pid;
+            if(pid==0)return;
+            show=SetWinEventHook(0x8002,0x8002,IntPtr.Zero,callback,pid,0,0);
+            uncloak=SetWinEventHook(0x8018,0x8018,IntPtr.Zero,callback,pid,0,0);
+        }
+        void OnWindow(IntPtr hook,uint kind,IntPtr h,int obj,int child,uint thread,uint time){
+            try{
+                if(h==IntPtr.Zero || obj!=0 || child!=0 || owner==0 || !IsWindowVisible(h))return;
+                uint pid;
+                if(GetWindowThreadProcessId(h,out pid)==0 || pid!=owner)return;
+#if REGISTRY_TEST
+                if(h!=TestWindow)return;
+                Hits++;
+#else
+                var cls=new System.Text.StringBuilder(128);
+                GetClassName(h,cls,128);
+                if(cls.ToString()!="Shell_TrayWnd" && cls.ToString()!="Shell_SecondaryTrayWnd")return;
+                uint current;
+                if(GetWindowThreadProcessId(GetShellWindow(),out current)==0 || current!=owner)return;
+#endif
+                ShowWindowAsync(h,0);
+            }catch(Exception){}
+        }
+        public void Dispose(){
+            owner=0;
+            if(show!=IntPtr.Zero)UnhookWinEvent(show);
+            if(uncloak!=IntPtr.Zero)UnhookWinEvent(uncloak);
+            show=uncloak=IntPtr.Zero;
+        }
+    }
     static void RunBar(){
         if(Access.Elevated())return;
         bool first;
         using(var mutex=new System.Threading.Mutex(true,@"Local\DesktopPolicyManager.Taskbar",out first)){
             if(!first)return;
-            try{
-                using(var timer=new Timer{Interval=400}){
-                    timer.Tick+=delegate{
+            if(Startup(Registry.CurrentUser)!=BarCommand)return;
+            var app=new ApplicationContext();
+            using(var listener=new BarMonitor())
+            using(var timer=new Timer{Interval=80}){
+                RegistryKey live=null;string state=null;
+                try{
+                    try{
+                        live=Registry.CurrentUser.CreateSubKey(LiveKey,RegistryKeyPermissionCheck.ReadWriteSubTree,RegistryOptions.Volatile);
+                        using(var me=Process.GetCurrentProcess()){
+                            live.SetValue("Pid",me.Id);
+                            live.SetValue("Start",me.StartTime.ToUniversalTime().Ticks,RegistryValueKind.QWord);
+                        }
+                    }catch(Exception){}
+                    int turns=0;uint shell=0;
+                    Action check=delegate{
+                        if(turns++%5==0){
+                            try{if(Startup(Registry.CurrentUser)!=BarCommand){app.ExitThread();return;}}
+                            catch(Exception){app.ExitThread();return;}
+                        }
                         try{
-                            if(Startup(Registry.CurrentUser)!=BarCommand){Application.ExitThread();return;}
-                            SetBars(false);
-                        }catch(ArgumentException){}catch(InvalidOperationException){Application.ExitThread();}
-                        catch(Exception){Application.ExitThread();}
+                            uint pid;
+                            GetWindowThreadProcessId(GetShellWindow(),out pid);
+                            if(pid!=shell || (!listener.Listening && turns%60==1)){
+                                shell=pid;listener.Watch(0);
+                                if(pid!=0)using(var p=Process.GetProcessById((int)pid)){
+                                    if(String.Equals(p.ProcessName,"explorer",StringComparison.OrdinalIgnoreCase))listener.Watch(pid);
+                                }
+                            }
+                            IntPtr primary=FindWindowEx(IntPtr.Zero,IntPtr.Zero,"Shell_TrayWnd",null);
+                            string status=primary==IntPtr.Zero || pid==0?"Waiting for bar":listener.Listening?"Running":"Polling only";
+                            if(primary!=IntPtr.Zero && IsWindowVisible(primary) || turns%5==1)SetBars(false);
+                            if(live!=null && state!=status){live.SetValue("State",status);state=status;}
+                        }catch(Exception){shell=0;}
                     };
-                    timer.Start();Application.Run();
+                    timer.Tick+=delegate{check();};
+                    timer.Start();Application.Run(app);
+                }finally{
+                    timer.Stop();listener.Dispose();
+                    try{SetBars(true);}catch(Exception){}
+                    if(live!=null){try{live.DeleteValue("Pid",false);}catch(Exception){}live.Dispose();}
+                    app.Dispose();
                 }
-            }finally{try{SetBars(true);}catch(Exception){}}
+            }
         }
     }
 }

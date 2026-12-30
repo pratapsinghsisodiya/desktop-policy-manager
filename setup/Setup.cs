@@ -40,10 +40,12 @@ sealed partial class Manager {
         }
     }
     static void Upgrade(RegistryKey k,string sid){
-        if(k.GetValue("RecoverySid")!=null)throw new InvalidOperationException("Already installed. Use Forgot password on the sign-in page.");
+        var previous=k.GetValue("RecoverySid") as string;
+        if(previous!=null && previous!=sid)throw new UnauthorizedAccessException("Use the IT administrator registered during installation to upgrade.");
         string path=Installation.PathToApp;
         if(!Installation.Load(Registry.LocalMachine,path,path))throw new InvalidOperationException("Existing installation could not be verified.");
-        if(MessageBox.Show("Upgrade the existing installation in place? Your application login, policy settings and audit records will stay unchanged.","Upgrade to 1.7.0",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;
+        if(System.Diagnostics.FileVersionInfo.GetVersionInfo(path).FileVersion=="1.7.1.0")throw new InvalidOperationException("Version 1.7.1 already installed.");
+        if(MessageBox.Show("Upgrade the existing installation in place? Your application login, policy settings and audit records will stay unchanged.","Upgrade to 1.7.1",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;
         byte[] app;
         using(var s=Assembly.GetExecutingAssembly().GetManifestResourceStream("ManagerBinary"))
         using(var r=new BinaryReader(s))
@@ -59,7 +61,7 @@ sealed partial class Manager {
                 if(!Installation.Load(Registry.LocalMachine,path,path))throw new IOException("Upgrade verification failed.");
             }catch{
                 File.Replace(backup,path,null);k.SetValue("Credential",old,RegistryValueKind.Binary);
-                k.DeleteValue("RecoverySid",false);k.Flush();throw;
+                if(previous==null)k.DeleteValue("RecoverySid",false);else k.SetValue("RecoverySid",previous);k.Flush();throw;
             }
             File.Delete(backup);
             MessageBox.Show("Upgrade complete. Open the installed app normally.");
@@ -82,7 +84,7 @@ sealed partial class Manager {
                 CheckTarget();
                 using(var dialog=Welcome()){
                     if(dialog.ShowDialog()==DialogResult.OK)
-                        MessageBox.Show("Installed and login verified. Keep setup with IT. Open the manager normally from:\r\n"+Installation.PathToApp,"Desktop Policy Manager 1.7.0");
+                        MessageBox.Show("Installed and login verified. Keep setup with IT. Open the manager normally from:\r\n"+Installation.PathToApp,"Desktop Policy Manager 1.7.1");
                 }
             }
         }catch(Exception e){MessageBox.Show(e.Message,"Setup stopped");}

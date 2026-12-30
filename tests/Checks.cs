@@ -23,6 +23,7 @@ class Checks {
         InstallTests.Run();
         if(Environment.GetEnvironmentVariable("DPM_FOREIGN")=="1")return;
         Manager.RegistryTests();
+        Manager.BarEventsTest();
         int[,] cases = { {-1,2,1}, {0,2,1}, {1,-1,-1}, {1,0,0}, {-1,0,1}, {0,-1,1} };
         for (int i=0; i<cases.GetLength(0); i++)
             if (Transition.Next(cases[i,0],cases[i,1]) != cases[i,2])
