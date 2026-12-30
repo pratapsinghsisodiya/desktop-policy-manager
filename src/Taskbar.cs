@@ -32,8 +32,8 @@ sealed partial class Manager {
         if(a==null || a.Sid==admin)return;
         try{
             bool on=Configured(a);
-            taskState.Text=on?HelperStatus(a):"Disabled";
-            taskButton.Text=on?"Disable":"Enable";taskButton.Enabled=true;
+            taskState.Text=on?HelperStatus(a):"Enabled";
+            taskButton.Text=on?"Enable":"Disable";taskButton.Enabled=true;
         }catch(Exception){taskState.Text="Unavailable";}
     }
     void ToggleBar(){
@@ -41,12 +41,12 @@ sealed partial class Manager {
         if(a==null || a.Sid==admin)return;
         try{
             bool on=Configured(a);
-            if(taskButton.Text!=(on?"Disable":"Enable"))return;
+            if(taskButton.Text!=(on?"Enable":"Disable"))return;
 #if !REGISTRY_TEST
             if(!on && (!Application.ExecutablePath.StartsWith(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles)+"\\",StringComparison.OrdinalIgnoreCase)||BarCommand.Length>259))
                 throw new InvalidOperationException("Install in a short folder under Program Files first.");
 #endif
-            if(!ConfirmAction((on?"Show taskbar and remove the sign-in helper for ":"Hide taskbar at each sign-in using a background helper for ")+a.Name+"?\r\nSave a desktop shortcut first. Sign out and back in after changes. Application access stays unchanged.","Hide taskbar"))return;
+            if(!ConfirmAction((on?"Enable taskbar and remove the sign-in helper for ":"Disable taskbar at each sign-in using a background helper for ")+a.Name+"?\r\nSave a desktop shortcut first. Sign out and back in after changes. Application access stays unchanged.","Windows taskbar"))return;
             Record(a,-2,on?1:0,"Requested "+taskButton.Text);
             using(var root=Profiles.OpenSubKey(a.Sid,true)){
                 if(root==null || (Startup(root)!=null)!=on)throw new InvalidOperationException("Profile changed. Refresh first.");
@@ -58,7 +58,7 @@ sealed partial class Manager {
             }
             Record(a,-2,on?1:0,"Verified startup "+taskButton.Text);
             message.Text="Startup updated. Sign out and back in to verify the taskbar.";
-        }catch(Exception e){MessageBox.Show(this,e.Message,"Hide taskbar");}
+        }catch(Exception e){MessageBox.Show(this,e.Message,"Windows taskbar");}
         finally{RefreshBar(a);}
     }
     [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr parent,IntPtr after,string name,string title);
@@ -66,21 +66,25 @@ sealed partial class Manager {
     [DllImport("user32.dll")] static extern IntPtr GetShellWindow();
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
     [DllImport("user32.dll")] static extern bool ShowWindowAsync(IntPtr h,int mode);
-    static void SetBars(bool visible){
+    static bool SetBars(bool visible){
+        bool found=false,ok=true;
         uint shell;
-        if(GetWindowThreadProcessId(GetShellWindow(),out shell)==0)return;
+        if(GetWindowThreadProcessId(GetShellWindow(),out shell)==0)return false;
         using(var p=Process.GetProcessById((int)shell))
-            if(!string.Equals(p.ProcessName,"explorer",StringComparison.OrdinalIgnoreCase))return;
+            if(!string.Equals(p.ProcessName,"explorer",StringComparison.OrdinalIgnoreCase))return false;
         foreach(var cls in new[]{"Shell_TrayWnd","Shell_SecondaryTrayWnd"}){
             IntPtr h=IntPtr.Zero;
             for(int i=0;i<64;i++){
                 h=FindWindowEx(IntPtr.Zero,h,cls,null);
                 if(h==IntPtr.Zero)break;
                 uint pid;
-                if(GetWindowThreadProcessId(h,out pid)!=0 && pid==shell && IsWindowVisible(h)!=visible)
-                    ShowWindowAsync(h,visible?4:0);
+                if(GetWindowThreadProcessId(h,out pid)==0 || pid!=shell)continue;
+                found=true;
+                if(!SetDrawingArea(h,visible))ok=false;
+                if(IsWindowVisible(h)!=visible)ShowWindowAsync(h,visible?4:0);
             }
         }
+        return found && ok;
     }
     const string LiveKey=@"Software\OpenDesktopPolicyManager\TaskbarSession";
     static string HelperStatus(Account a){
@@ -172,7 +176,7 @@ sealed partial class Manager {
                             live.SetValue("Start",me.StartTime.ToUniversalTime().Ticks,RegistryValueKind.QWord);
                         }
                     }catch(Exception){}
-                    int turns=0;uint shell=0;
+                    int turns=0;uint shell=0;bool clipped=false;
                     Action check=delegate{
                         if(turns++%5==0){
                             try{if(Startup(Registry.CurrentUser)!=BarCommand){app.ExitThread();return;}}
@@ -188,10 +192,10 @@ sealed partial class Manager {
                                 }
                             }
                             IntPtr primary=FindWindowEx(IntPtr.Zero,IntPtr.Zero,"Shell_TrayWnd",null);
-                            string status=primary==IntPtr.Zero || pid==0?"Waiting for bar":listener.Listening?"Running":"Polling only";
-                            if(primary!=IntPtr.Zero && IsWindowVisible(primary) || turns%5==1)SetBars(false);
+                            if(primary!=IntPtr.Zero && IsWindowVisible(primary) || turns%5==1)clipped=SetBars(false);
+                            string status=primary==IntPtr.Zero || pid==0?"Waiting for bar":clipped?"Mask active":"Fallback only";
                             if(live!=null && state!=status){live.SetValue("State",status);state=status;}
-                        }catch(Exception){shell=0;}
+                        }catch(Exception){shell=0;clipped=false;}
                     };
                     timer.Tick+=delegate{check();};
                     timer.Start();Application.Run(app);

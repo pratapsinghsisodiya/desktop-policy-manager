@@ -3,7 +3,8 @@ using DesktopPolicies;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 class Checks {
-    [STAThread] static void Main() {
+    [STAThread] static void Main(string[] args) {
+        if(args.Length==1 && args[0]=="--test-area"){Manager.AreaChild();return;}
         if(Access.Unlock("","")!=null || Access.Unlock("a|b","x")!=null || Access.Accept("bad"))throw new Exception("Gate failure");
         if(Access.Verify(Access.Challenge(),new byte[256]))throw new Exception("Bad signature accepted");
         Console.WriteLine("Empty credentials, malformed handoff and invalid proof rejected.");
@@ -23,7 +24,7 @@ class Checks {
         InstallTests.Run();
         if(Environment.GetEnvironmentVariable("DPM_FOREIGN")=="1")return;
         Manager.RegistryTests();
-        Manager.BarEventsTest();
+        Manager.BarEventsTest();Manager.AreaTest();
         int[,] cases = { {-1,2,1}, {0,2,1}, {1,-1,-1}, {1,0,0}, {-1,0,1}, {0,-1,1} };
         for (int i=0; i<cases.GetLength(0); i++)
             if (Transition.Next(cases[i,0],cases[i,1]) != cases[i,2])

@@ -29,7 +29,7 @@ sealed partial class Manager {
             if(i==-3){op="Reset password";status=outcome;}
             var row=new[]{now.ToString("yyyy-MM-dd HH:mm:ss.fff zzz",CultureInfo.InvariantCulture),Environment.MachineName,
                 user==""?"Unavailable":domain==""?user:domain+"\\"+user,actor.Name,Access.LoginName,a.Name??a.Sid,
-                i==-3?"Application access":i==-2?"Hide taskbar":i==-1?"Hide all drives":Rules[i,0],op,status,a.Sid};
+                i==-3?"Application access":i==-2?"Windows taskbar":i==-1?"Hide all drives":Rules[i,0],op,status,a.Sid};
             log.SetValue(now.UtcDateTime.Ticks.ToString("D19")+"-"+Guid.NewGuid().ToString("N"),row,RegistryValueKind.MultiString);
             log.Flush();
         }

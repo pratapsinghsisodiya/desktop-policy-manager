@@ -2,7 +2,7 @@
 
 A Windows desktop tool for administrators who need to set or restore individual restrictions on a signed-in user's profile. Built with C# and Windows Forms for Windows x64 and .NET Framework 4.8.
 
-**Status** — 1.7.1 release candidate, unsigned. Windows testing and signing approval are pending. This app changes the Windows registry with administrator privileges. Test on a designated non-production PC before deployment.
+**Status** — 1.7.2 release candidate, unsigned. Windows testing and signing approval are pending. This app changes the Windows registry with administrator privileges. Test on a designated non-production PC before deployment.
 
 ## Private package and audit
 
@@ -82,4 +82,4 @@ No signing provider has approved this project yet. Releases must identify unsign
 Apache License 2.0, see [LICENSE](LICENSE). No activation, subscription or seat limit. Anyone may offer optional deployment, operator training and annual support under a separate service agreement. The app continues working if support ends.
 
 ### Touch test
-Turn Windows taskbar auto-hide off. Start the manager normally in the operator desktop. Enable Hide taskbar and sign out fully, then sign in. Check the row after reopening. Running means the helper subscribed to Explorer window events. Polling only means the backup check is active. Neither certifies that a physical gesture cannot reveal the bar. Test both corners and the center on the actual device. Disable before removing. No touch input is intercepted.
+Turn off Windows automatic taskbar hiding. In the Windows taskbar row choose Disable to hide or Enable to restore. Sign out and back in. Mask active means Windows reported an empty drawing region on the detected Explorer taskbars. Fallback only means the old hide request is being used without a verified mask. Not running means reopen the manager normally on the operator desktop and check Startup apps. The mask leaves existing custom regions alone. It does not capture touch input. Explorer can re-create its windows or override the region. Test corners, swipes, screen rotation and sign-in on the target PC. If restoration fails, choose Enable and fully sign out and back in. Keep a separate administrator account.

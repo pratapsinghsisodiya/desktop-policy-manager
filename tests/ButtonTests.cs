@@ -43,6 +43,7 @@ sealed partial class Manager {
             Action<int,bool> click=(i,yes)=>{
                 int count=d.prompts;
                 Button b=i<11?d.actions[i]:i==11?d.driveAction:d.taskButton;
+                if(i==12 && b.Text!=(Startup(target)==null?"Disable":"Enable"))throw new Exception("Taskbar action label");
                 if(!b.Enabled)throw new Exception("Disabled row "+i);
                 d.approve=yes;b.PerformClick();
                 if(d.prompts!=count+1)throw new Exception("Wrong confirmation count "+i);
