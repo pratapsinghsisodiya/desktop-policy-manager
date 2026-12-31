@@ -36,6 +36,7 @@ sealed partial class Manager {
             taskButton.Text=on?"Enable":"Disable";taskButton.Enabled=true;
         }catch(Exception){taskState.Text="Unavailable";}
     }
+    bool barChanging;
     void ToggleBar(){
         var a=users.SelectedItem as Account;
         if(a==null || a.Sid==admin)return;
@@ -46,7 +47,8 @@ sealed partial class Manager {
             if(!on && (!Application.ExecutablePath.StartsWith(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles)+"\\",StringComparison.OrdinalIgnoreCase)||BarCommand.Length>259))
                 throw new InvalidOperationException("Install in a short folder under Program Files first.");
 #endif
-            if(!ConfirmAction((on?"Enable taskbar and remove the sign-in helper for ":"Disable taskbar at each sign-in using a background helper for ")+a.Name+"?\r\nSave a desktop shortcut first. Sign out and back in after changes. Application access stays unchanged.","Windows taskbar"))return;
+            if(!ConfirmAction((on?"Show the taskbar and remove the sign-in helper for ":"Hide the taskbar now and at future sign-ins for ")+a.Name+"?\r\nOnly the selected user is targeted. Keep a shortcut to this manager.","Windows taskbar"))return;
+            barChanging=true;
             Record(a,-2,on?1:0,"Requested "+taskButton.Text);
             using(var root=Profiles.OpenSubKey(a.Sid,true)){
                 if(root==null || (Startup(root)!=null)!=on)throw new InvalidOperationException("Profile changed. Refresh first.");
@@ -57,9 +59,15 @@ sealed partial class Manager {
                 if(Startup(root)!=(on?null:BarCommand))throw new InvalidOperationException("Startup change could not be verified.");
             }
             Record(a,-2,on?1:0,"Verified startup "+taskButton.Text);
-            message.Text="Startup updated. Sign out and back in to verify the taskbar.";
+#if !REGISTRY_TEST
+            if(!on){
+                message.Text="Starting the taskbar helper for "+a.Name+"...";message.Refresh();
+                StartOperatorHelper(a);
+                message.Text="Check the live status for "+a.Name+". Hidden means Windows reports a masked taskbar.";
+            }else message.Text="Taskbar hiding removed for "+a.Name+". If it stays hidden, sign out and back in.";
+#endif
         }catch(Exception e){MessageBox.Show(this,e.Message,"Windows taskbar");}
-        finally{RefreshBar(a);}
+        finally{barChanging=false;RefreshBar(a);}
     }
     [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr parent,IntPtr after,string name,string title);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h,out uint pid);
@@ -95,7 +103,7 @@ sealed partial class Manager {
             using(var k=Profiles.OpenSubKey(a.Sid+"\\"+LiveKey)){
                 if(k!=null && k.GetValue("Pid") is int){
                     using(var p=Process.GetProcessById((int)k.GetValue("Pid"))){
-                        if(p.ProcessName=="DesktopPolicyManager" && p.StartTime.ToUniversalTime().Ticks==(long)k.GetValue("Start"))
+                        if(String.Equals(p.ProcessName,"DesktopPolicyManager",StringComparison.OrdinalIgnoreCase) && p.StartTime.ToUniversalTime().Ticks==(long)k.GetValue("Start"))
                             return (string)k.GetValue("State","Starting");
                     }
                 }
@@ -103,6 +111,11 @@ sealed partial class Manager {
         }catch(Exception){}
         return "Not running";
 #endif
+    }
+    internal static string BarStatus(bool found,bool masked,bool visible){
+        if(!found)return "Waiting for bar";
+        if(masked)return "Hidden (mask)";
+        return visible?"Still visible":"Fallback only";
     }
     static void EnsureHelper(){
         try{
@@ -193,7 +206,7 @@ sealed partial class Manager {
                             }
                             IntPtr primary=FindWindowEx(IntPtr.Zero,IntPtr.Zero,"Shell_TrayWnd",null);
                             if(primary!=IntPtr.Zero && IsWindowVisible(primary) || turns%5==1)clipped=SetBars(false);
-                            string status=primary==IntPtr.Zero || pid==0?"Waiting for bar":clipped?"Mask active":"Fallback only";
+                            string status=BarStatus(primary!=IntPtr.Zero && pid!=0,clipped && primary!=IntPtr.Zero && Area(primary)==1,primary!=IntPtr.Zero && IsWindowVisible(primary));
                             if(live!=null && state!=status){live.SetValue("State",status);state=status;}
                         }catch(Exception){shell=0;clipped=false;}
                     };

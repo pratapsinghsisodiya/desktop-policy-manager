@@ -23,6 +23,11 @@ class Checks {
         Console.WriteLine("Test key proof accepted, alternate key and replay rejected.");
         InstallTests.Run();
         if(Environment.GetEnvironmentVariable("DPM_FOREIGN")=="1")return;
+        if(!Manager.MatchSession("A","A",false,true)||Manager.MatchSession("A","B",false,true)||
+            Manager.MatchSession("A","A",true,true)||Manager.MatchSession("A","A",false,false))throw new Exception("Session check");
+        if(Manager.BarStatus(false,true,false)!="Waiting for bar"||Manager.BarStatus(true,false,true)!="Still visible"||
+            Manager.BarStatus(true,false,false)!="Fallback only"||Manager.BarStatus(true,true,true)!="Hidden (mask)")throw new Exception("Status check");
+        Console.WriteLine("Session isolation and taskbar status tests passed.");
         Manager.RegistryTests();
         Manager.BarEventsTest();Manager.AreaTest();
         int[,] cases = { {-1,2,1}, {0,2,1}, {1,-1,-1}, {1,0,0}, {-1,0,1}, {0,-1,1} };

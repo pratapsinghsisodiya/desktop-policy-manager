@@ -7,9 +7,9 @@ using System.Threading;
 using System.Reflection;
 [assembly: AssemblyProduct("Desktop Policy Manager")]
 [assembly: AssemblyDescription("Per-user Windows desktop restrictions and recovery")]
-[assembly: AssemblyFileVersion("1.7.2.0")]
+[assembly: AssemblyFileVersion("1.7.3.0")]
 [assembly: AssemblyTitle("Desktop Policy Manager")]
-[assembly: AssemblyVersion("1.7.2.0")]
+[assembly: AssemblyVersion("1.7.3.0")]
 
 namespace DesktopPolicies {
 sealed partial class Manager : Form {
@@ -191,7 +191,7 @@ sealed partial class Manager : Form {
         if(a==null){MessageBox.Show(this,"Select a user first.");return;}
         try{
             UpdateRows();
-            var report=new System.Text.StringBuilder("Desktop Policy Manager 1.7.2 | Registry snapshot (no user names)\r\n");
+            var report=new System.Text.StringBuilder("Desktop Policy Manager 1.7.3 | Registry snapshot (no user names)\r\n");
             using(var os=Machine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion"))
                 report.AppendLine(os.GetValue("EditionID")+" "+os.GetValue("DisplayVersion")+" build "+os.GetValue("CurrentBuildNumber")+"."+os.GetValue("UBR"));
             report.AppendLine("Compare after a full sign-out and sign-in. Values do not prove enforcement.");
@@ -215,7 +215,7 @@ sealed partial class Manager : Form {
 3. Choose one restriction, check the confirmation and select Yes to proceed.
 4. Save work. Sign the target user out and back in to check the result.
 
-Taskbar hiding starts at sign-in. If Not running, reopen normally from the target desktop. Disable before removal.
+Windows taskbar: Disable hides it now and at future sign-ins. Enable restores it. Check live status before leaving.
 Select Diagnostics after signing back in to check saved values.
 
 Hide all drives: Enable hides A-Z in This PC. Disable returns to the saved setting. Direct paths can still work.
@@ -230,7 +230,7 @@ Not configured = this user has no value for the rule. Windows uses its defaults 
 Protected = the app cannot safely change this row. A backup may be missing or the value may be custom. Ask the administrator who manages it.","User guide | Desktop Policy Manager",MessageBoxButtons.OK,MessageBoxIcon.Information);
     }
     Manager(){
-        Text="Desktop Policy Manager 1.7.2";
+        Text="Desktop Policy Manager 1.7.3";
         Font=new Font("Segoe UI",10);BackColor=Color.FromArgb(245,248,251);
         StartPosition=FormStartPosition.CenterScreen;ClientSize=new Size(850,741);
         AutoScroll=true;AutoScaleMode=AutoScaleMode.Dpi;
@@ -256,9 +256,15 @@ Protected = the app cannot safely change this row. A backup may be missing or th
         driveAction.Click+=delegate{Drives();};
         Caption("Windows taskbar (Disable to hide)",20,626,450,false);
         taskState=Caption("-",475,626,178,false);
+#if !REGISTRY_TEST
+        var barRefresh=new System.Windows.Forms.Timer{Interval=1000};
+        barRefresh.Tick+=delegate{if(!barChanging && users.SelectedItem is Account)RefreshBar((Account)users.SelectedItem);};
+        Shown+=delegate{barRefresh.Start();};
+        FormClosed+=delegate{barRefresh.Dispose();};
+#endif
         taskButton=MakeButton("-",657,621,167);taskButton.Click+=delegate{ToggleBar();};
         message.SetBounds(20,661,810,44);message.ForeColor=Color.DarkSlateGray;Controls.Add(message);
-        Caption("Sign out of the target account and back in to check the effect. Company policies may override these settings.",20,706,810,false).Font=new Font(Font.FontFamily,9);
+        Caption("Other policies may require sign-out and sign-in. Organization policies may override these settings.",20,706,810,false).Font=new Font(Font.FontFamily,9);
         users.SelectedIndexChanged+=delegate{UpdateRows();};
 #if !REGISTRY_TEST
         LoadUsers();
@@ -301,14 +307,14 @@ Protected = the app cannot safely change this row. A backup may be missing or th
                 }
             }
             UpdateDrive(a);RefreshBar(a);
-            message.Text="Disable restores the original setting. Pre-existing restrictions without a backup from this edition are protected.";
+            message.Text="Windows taskbar: Disable hides it. Enable restores it. Other rows apply restrictions with Enable.";
         }catch(Exception e){ResetRows();message.Text=e.Message;}
     }
     static void Record(Account a,int i,int old,string outcome){
         using(RegistryKey log=Machine.CreateSubKey(@"SOFTWARE\OpenDesktopPolicyManager\Audit")){
             string actor=WindowsIdentity.GetCurrent().User.Value;
             string id=DateTime.UtcNow.ToString("yyyyMMddHHmmssfffffff")+"-"+Guid.NewGuid().ToString("N");
-            log.SetValue(id,"1.7.2 | "+actor+" | "+a.Sid+" | "+(i==-2?"WindowsTaskbar":i<0?"NoDrives":Rules[i,1])+" | "+old+" | "+outcome);
+            log.SetValue(id,"1.7.3 | "+actor+" | "+a.Sid+" | "+(i==-2?"WindowsTaskbar":i<0?"NoDrives":Rules[i,1])+" | "+old+" | "+outcome);
             log.Flush();
             WriteAudit(a,i,old,outcome);
         }
@@ -341,6 +347,9 @@ Protected = the app cannot safely change this row. A backup may be missing or th
             if(!Installation.Load(Registry.LocalMachine,Application.ExecutablePath,Installation.PathToApp)){
                 if(args.Length==0)MessageBox.Show("This copy is not registered for this computer and location. Ask IT to use the original setup package.","Desktop Policy Manager");
                 return;
+            }
+            if(args.Length==2 && args[0]=="--activate-bar"){
+                ActivateForSession(args[1]);return;
             }
             if(args.Length==1 && args[0]=="--taskbar"){RunBar();return;}
             if(args.Length==1 && args[0]=="--recover"){Recovery();return;}

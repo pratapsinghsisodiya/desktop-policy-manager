@@ -44,8 +44,8 @@ sealed partial class Manager {
         if(previous!=null && previous!=sid)throw new UnauthorizedAccessException("Use the IT administrator registered during installation to upgrade.");
         string path=Installation.PathToApp;
         if(!Installation.Load(Registry.LocalMachine,path,path))throw new InvalidOperationException("Existing installation could not be verified.");
-        if(System.Diagnostics.FileVersionInfo.GetVersionInfo(path).FileVersion=="1.7.2.0")throw new InvalidOperationException("Version 1.7.2 already installed.");
-        if(MessageBox.Show("Upgrade the existing installation in place? Your application login, policy settings and audit records will stay unchanged.","Upgrade to 1.7.2",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;
+        if(System.Diagnostics.FileVersionInfo.GetVersionInfo(path).FileVersion=="1.7.3.0")throw new InvalidOperationException("Version 1.7.3 already installed.");
+        if(MessageBox.Show("Upgrade the existing installation in place? Your application login, policy settings and audit records will stay unchanged.","Upgrade to 1.7.3",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;
         byte[] app;
         using(var s=Assembly.GetExecutingAssembly().GetManifestResourceStream("ManagerBinary"))
         using(var r=new BinaryReader(s))
@@ -84,7 +84,7 @@ sealed partial class Manager {
                 CheckTarget();
                 using(var dialog=Welcome()){
                     if(dialog.ShowDialog()==DialogResult.OK)
-                        MessageBox.Show("Installed and login verified. Keep setup with IT. Open the manager normally from:\r\n"+Installation.PathToApp,"Desktop Policy Manager 1.7.2");
+                        MessageBox.Show("Installed and login verified. Keep setup with IT. Open the manager normally from:\r\n"+Installation.PathToApp,"Desktop Policy Manager 1.7.3");
                 }
             }
         }catch(Exception e){MessageBox.Show(e.Message,"Setup stopped");}

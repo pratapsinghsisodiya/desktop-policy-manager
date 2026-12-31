@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 <PropertyGroup><TargetFramework>net48</TargetFramework><OutputType>WinExe</OutputType>
 <PlatformTarget>x64</PlatformTarget><UseWindowsForms>true</UseWindowsForms>
-<AssemblyName>DesktopPolicyManagerSetup</AssemblyName><Version>1.7.2</Version>
+<AssemblyName>DesktopPolicyManagerSetup</AssemblyName><Version>1.7.3</Version>
 <DefineConstants>SETUP</DefineConstants><ApplicationManifest>setup.manifest</ApplicationManifest></PropertyGroup>
 <ItemGroup>
 <Reference Include="System.Security"/>

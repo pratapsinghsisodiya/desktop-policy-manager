@@ -2,7 +2,7 @@
 
 A Windows desktop tool for administrators who need to set or restore individual restrictions on a signed-in user's profile. Built with C# and Windows Forms for Windows x64 and .NET Framework 4.8.
 
-**Status** — 1.7.2 release candidate, unsigned. Windows testing and signing approval are pending. This app changes the Windows registry with administrator privileges. Test on a designated non-production PC before deployment.
+**Status** — 1.7.3 release candidate, unsigned. Windows testing and signing approval are pending. This app changes the Windows registry with administrator privileges. Test on a designated non-production PC before deployment.
 
 ## Private package and audit
 
@@ -82,4 +82,4 @@ No signing provider has approved this project yet. Releases must identify unsign
 Apache License 2.0, see [LICENSE](LICENSE). No activation, subscription or seat limit. Anyone may offer optional deployment, operator training and annual support under a separate service agreement. The app continues working if support ends.
 
 ### Touch test
-Turn off Windows automatic taskbar hiding. In the Windows taskbar row choose Disable to hide or Enable to restore. Sign out and back in. Mask active means Windows reported an empty drawing region on the detected Explorer taskbars. Fallback only means the old hide request is being used without a verified mask. Not running means reopen the manager normally on the operator desktop and check Startup apps. The mask leaves existing custom regions alone. It does not capture touch input. Explorer can re-create its windows or override the region. Test corners, swipes, screen rotation and sign-in on the target PC. If restoration fails, choose Enable and fully sign out and back in. Keep a separate administrator account.
+Windows taskbar → Disable requests immediate hiding and registers the per-user sign-in helper. A temporary on-demand task uses the selected interactive Windows account at limited privilege, then is removed. Windows taskbar → Enable removes the sign-in entry and requests restoration. No changes to Windows Personalization are required. Hidden (mask) indicates an empty drawing region on the detected primary taskbar. Fallback only cannot guarantee edge behavior. If helper launch is blocked, open the installed app normally on the selected user's desktop. Sign out and back in if restoration fails. Test edge gestures on actual hardware. The helper is not a security boundary.
