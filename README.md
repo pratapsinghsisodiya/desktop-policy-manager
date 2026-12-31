@@ -2,7 +2,7 @@
 
 A Windows desktop tool for administrators who need to set or restore individual restrictions on a signed-in user's profile. Built with C# and Windows Forms for Windows x64 and .NET Framework 4.8.
 
-**Status** — 1.7.4 release candidate, unsigned. Windows testing and signing approval are pending. This app changes the Windows registry with administrator privileges. Test on a designated non-production PC before deployment.
+**Status** — 1.7.5 release candidate, unsigned. Windows testing and signing approval are pending. This app changes the Windows registry with administrator privileges. Test on a designated non-production PC before deployment.
 
 ## Private package and audit
 
@@ -86,3 +86,6 @@ Windows taskbar → Disable requests immediate hiding and registers the per-user
 
 ### Quick Settings
 Use Remove Quick Settings (Wi-Fi and volume) for the selected user. Restart the PC after applying or restoring the restriction. Microsoft lists Windows 11 22H2 and later on Pro, Enterprise, Education and IoT Enterprise. Test Win+A and the original swipe. The rule does not disable networking or audio, or control the entire taskbar.
+
+### Optional per-user edge swipe restriction
+Select the signed-in target and use Block Windows edge swipes (all edges). Enable restriction writes AllowEdgeSwipe=0 only under that account's Software\\Policies\\Microsoft\\Windows\\EdgeUI. Disable & restore returns the original value or removes the entry if previously absent. This may suppress side gestures as well as bottom swipes. No overlay or system-wide gesture filter is installed. Sign out and back in and test both the center and right edge. Microsoft lists the Group Policy mapping under user and computer configuration, while the MDM policy is device-only. There is no machine policy fallback. Windows Home and specific touch builds may ignore the user setting. Quick Settings is separate and also affects keyboard access.

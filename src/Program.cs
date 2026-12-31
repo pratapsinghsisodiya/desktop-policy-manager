@@ -7,9 +7,9 @@ using System.Threading;
 using System.Reflection;
 [assembly: AssemblyProduct("Desktop Policy Manager")]
 [assembly: AssemblyDescription("Per-user Windows desktop restrictions and recovery")]
-[assembly: AssemblyFileVersion("1.7.4.0")]
+[assembly: AssemblyFileVersion("1.7.5.0")]
 [assembly: AssemblyTitle("Desktop Policy Manager")]
-[assembly: AssemblyVersion("1.7.4.0")]
+[assembly: AssemblyVersion("1.7.5.0")]
 
 namespace DesktopPolicies {
 sealed partial class Manager : Form {
@@ -32,7 +32,8 @@ sealed partial class Manager : Form {
         {"Restrict the wallpaper settings interface","NoChangingWallPaper"},
         {"Hide recent documents menu (legacy Start)","NoRecentDocsMenu"},
         {"Remove network drive mapping commands","NoNetConnectDisconnect"},
-        {"Remove Quick Settings (Wi-Fi and volume)","DisableControlCenter"}
+        {"Remove Quick Settings (Wi-Fi and volume)","DisableControlCenter"},
+        {"Block Windows edge swipes (all edges)","AllowEdgeSwipe"}
     };
     sealed class Account {
         public string Name, Sid;
@@ -43,7 +44,12 @@ sealed partial class Manager : Form {
     readonly Label[] states = new Label[Rules.GetLength(0)];
     readonly Button[] actions = new Button[Rules.GetLength(0)];
     readonly string admin = WindowsIdentity.GetCurrent().User.Value;
+    // This policy uses 0 for blocked. Keep the app's normalized restriction state separate from the DWORD.
+    static int ConvertState(int i,int value){
+        return Rules[i,1]=="AllowEdgeSwipe" && (value==0 || value==1) ? 1-value : value;
+    }
     static string Key(int i) {
+        if(Rules[i,1]=="AllowEdgeSwipe")return @"Software\Policies\Microsoft\Windows\EdgeUI";
         if(Rules[i,1]=="DisableControlCenter")return @"Software\Policies\Microsoft\Windows\Explorer";
         return BasePath + (Rules[i,1]=="NoChangingWallPaper" ? "ActiveDesktop" : "Explorer");
     }
@@ -66,7 +72,7 @@ sealed partial class Manager : Form {
             }
             if(key.GetValueKind(n)!=RegistryValueKind.DWord || !(v is int)) return 2;
             int x=(int)v;
-            return x==0 || x==1 ? x : 2;
+            return x==0 || x==1 ? ConvertState(i,x) : 2;
         }
     }
     static int Backup(Account a,int i){
@@ -95,7 +101,7 @@ sealed partial class Manager : Form {
                         throw new InvalidOperationException("Profile or policy changed. Reload users.");
                     using(RegistryKey target=writable.CreateSubKey(Key(i))){
                         if(after==-1)target.DeleteValue(n,false);
-                        else target.SetValue(n,after,RegistryValueKind.DWord);
+                        else target.SetValue(n,ConvertState(i,after),RegistryValueKind.DWord);
                         target.Flush();
                     }
                 }
@@ -193,14 +199,14 @@ sealed partial class Manager : Form {
         if(a==null){MessageBox.Show(this,"Select a user first.");return;}
         try{
             UpdateRows();
-            var report=new System.Text.StringBuilder("Desktop Policy Manager 1.7.4 | Registry snapshot (no user names)\r\n");
+            var report=new System.Text.StringBuilder("Desktop Policy Manager 1.7.5 | Registry snapshot (no user names)\r\n");
             using(var os=Machine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion"))
                 report.AppendLine(os.GetValue("EditionID")+" "+os.GetValue("DisplayVersion")+" build "+os.GetValue("CurrentBuildNumber")+"."+os.GetValue("UBR"));
             report.AppendLine("Compare after a full sign-out and sign-in. Values do not prove enforcement.");
             report.AppendLine("1 = set, 0 = off, -1 = absent, 2 = custom. Machine values may also apply.");
             using(var root=Profile(a)){
                 for(int i=0;i<actions.Length;i++)
-                    report.AppendLine(Rules[i,1]+"   user="+State(root,i)+"   machine="+State(Registry.LocalMachine,i)+"   "+actions[i].Text.Replace("&&","&"));
+                    report.AppendLine(Rules[i,1]+"   user="+ConvertState(i,State(root,i))+"   machine="+ConvertState(i,State(Registry.LocalMachine,i))+"   "+actions[i].Text.Replace("&&","&"));
                 report.AppendLine("NoDrives mask = "+DriveState(a)+"   Taskbar = "+taskState.Text);
             }
             using(var d=new Form()){
@@ -215,7 +221,7 @@ sealed partial class Manager : Form {
         MessageBox.Show(this,@"1. Sign in to the target account. Switch to an administrator without signing out.
 2. Choose Reload users and check the target name and account ID (SID).
 3. Choose one restriction, check the confirmation and select Yes to proceed.
-4. Quick Settings requires a PC restart. For other restrictions sign out and back in to check the result.
+4. Edge swipes covers every screen edge for this user. Quick Settings requires a PC restart. For other restrictions sign out and back in to check the result.
 
 Windows taskbar: Disable hides it now and at future sign-ins. Enable restores it. Check live status before leaving.
 Select Diagnostics after signing back in to check saved values.
@@ -232,9 +238,9 @@ Not configured = this user has no value for the rule. Windows uses its defaults 
 Protected = the app cannot safely change this row. A backup may be missing or the value may be custom. Ask the administrator who manages it.","User guide | Desktop Policy Manager",MessageBoxButtons.OK,MessageBoxIcon.Information);
     }
     Manager(){
-        Text="Desktop Policy Manager 1.7.4";
+        Text="Desktop Policy Manager 1.7.5";
         Font=new Font("Segoe UI",10);BackColor=Color.FromArgb(245,248,251);
-        StartPosition=FormStartPosition.CenterScreen;ClientSize=new Size(850,775);
+        StartPosition=FormStartPosition.CenterScreen;ClientSize=new Size(850,809);
         AutoScroll=true;AutoScaleMode=AutoScaleMode.Dpi;
         Brand(this,850,"Desktop Policy Manager");
         MakeButton("Diagnostics",20,76,142).Click+=delegate{Report();};
@@ -252,21 +258,21 @@ Protected = the app cannot safely change this row. A backup may be missing or th
             actions[i]=MakeButton("-",657,y,167);
             actions[i].Click+=delegate{Change(row);};
         }
-        Caption("Hide all drives",20,626,450,false);
-        driveStatus=Caption("-",475,626,178,false);
-        driveAction=MakeButton("-",657,621,167);
+        Caption("Hide all drives",20,660,450,false);
+        driveStatus=Caption("-",475,660,178,false);
+        driveAction=MakeButton("-",657,655,167);
         driveAction.Click+=delegate{Drives();};
-        Caption("Windows taskbar (Disable to hide)",20,660,450,false);
-        taskState=Caption("-",475,660,178,false);
+        Caption("Windows taskbar (Disable to hide)",20,694,450,false);
+        taskState=Caption("-",475,694,178,false);
 #if !REGISTRY_TEST
         var barRefresh=new System.Windows.Forms.Timer{Interval=1000};
         barRefresh.Tick+=delegate{if(!barChanging && users.SelectedItem is Account)RefreshBar((Account)users.SelectedItem);};
         Shown+=delegate{barRefresh.Start();};
         FormClosed+=delegate{barRefresh.Dispose();};
 #endif
-        taskButton=MakeButton("-",657,655,167);taskButton.Click+=delegate{ToggleBar();};
-        message.SetBounds(20,695,810,44);message.ForeColor=Color.DarkSlateGray;Controls.Add(message);
-        Caption("Other policies may require sign-out and sign-in. Organization policies may override these settings.",20,740,810,false).Font=new Font(Font.FontFamily,9);
+        taskButton=MakeButton("-",657,689,167);taskButton.Click+=delegate{ToggleBar();};
+        message.SetBounds(20,729,810,44);message.ForeColor=Color.DarkSlateGray;Controls.Add(message);
+        Caption("Other policies may require sign-out and sign-in. Organization policies may override these settings.",20,774,810,false).Font=new Font(Font.FontFamily,9);
         users.SelectedIndexChanged+=delegate{UpdateRows();};
 #if !REGISTRY_TEST
         LoadUsers();
@@ -316,7 +322,7 @@ Protected = the app cannot safely change this row. A backup may be missing or th
         using(RegistryKey log=Machine.CreateSubKey(@"SOFTWARE\OpenDesktopPolicyManager\Audit")){
             string actor=WindowsIdentity.GetCurrent().User.Value;
             string id=DateTime.UtcNow.ToString("yyyyMMddHHmmssfffffff")+"-"+Guid.NewGuid().ToString("N");
-            log.SetValue(id,"1.7.4 | "+actor+" | "+a.Sid+" | "+(i==-2?"WindowsTaskbar":i<0?"NoDrives":Rules[i,1])+" | "+old+" | "+outcome);
+            log.SetValue(id,"1.7.5 | "+actor+" | "+a.Sid+" | "+(i==-2?"WindowsTaskbar":i<0?"NoDrives":Rules[i,1])+" | "+old+" | "+outcome);
             log.Flush();
             WriteAudit(a,i,old,outcome);
         }
@@ -330,6 +336,8 @@ Protected = the app cannot safely change this row. A backup may be missing or th
         prompt+="\r\n\r\n"+(restore?"Only this restriction will be removed. Other policies may still apply.":"Only this row will change. The previous setting will be saved.");
         prompt+="\r\n\r\nRegistry value: "+Rules[i,1]+"\r\nAfter change: "+(snapshot[0]!=1?"Enabled":snapshot[1]==0?"Disabled":"Not configured");
         bool quick=Rules[i,1]=="DisableControlCenter";
+        bool edge=Rules[i,1]=="AllowEdgeSwipe";
+        if(edge)prompt+="\r\n\r\nThis affects Windows system gestures at ALL screen edges for the selected user, including side swipes. No device-wide changes. Save work and sign out and back in. Test on your Windows edition.";
         if(quick)prompt+="\r\n\r\nRestart Windows after this change. Windows 11 22H2+ Pro, Enterprise, Education or IoT Enterprise. Home support is unconfirmed. Network and audio services stay on.";
         if(!ConfirmAction(prompt,"Confirm policy change"))return;
         try{
@@ -342,7 +350,8 @@ Protected = the app cannot safely change this row. A backup may be missing or th
             try { Record(a,i,snapshot[0],"Verified "+(restore?"Disable":"Enable")); }
             catch(Exception){throw new InvalidOperationException("Change verified, but could not save the final audit entry.");}
             UpdateRows();
-            if(quick)message.Text="Quick Settings registry change verified. Save your work, restart the PC, then test the bottom swipe and Win+A.";
+            if(edge)message.Text="Edge swipe setting saved for "+a.Name+". Sign out and back in, then test both bottom corners and the center.";
+            else if(quick)message.Text="Quick Settings registry change verified. Save your work, restart the PC, then test the bottom swipe and Win+A.";
             else if(actions[i].Tag!=null)message.Text="Registry only: "+states[i].Text+" for "+a.Name+". Save work, sign the target user out and back in, then test.";
         }catch(Exception ex){UpdateRows();MessageBox.Show(this,ex.Message+"\r\nCheck the refreshed status before retrying.","Policy change",MessageBoxButtons.OK,MessageBoxIcon.Warning);}
     }
