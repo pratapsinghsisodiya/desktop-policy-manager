@@ -20,20 +20,20 @@ sealed partial class Manager {
             using(Profiles=test.CreateSubKey("Profiles"))
             using(Machine=test.CreateSubKey("Machine")){
                 var a=new Account{Sid="Target"};
-                string[] names={"NoViewContextMenu","NoDesktop","NoWinKeys","NoTrayContextMenu","NoRun","NoControlPanel","NoFolderOptions","NoThemesTab","NoChangingWallPaper","NoRecentDocsMenu","NoNetConnectDisconnect"};
+                string[] names={"NoViewContextMenu","NoDesktop","NoWinKeys","NoTrayContextMenu","NoRun","NoControlPanel","NoFolderOptions","NoThemesTab","NoChangingWallPaper","NoRecentDocsMenu","NoNetConnectDisconnect","DisableControlCenter"};
                 using(var target=Profiles.CreateSubKey("Target"))
                 using(var other=Profiles.CreateSubKey("Other")){
                     using(var d=Welcome())Capture(d,"SignIn.png");
                     using(var d=new Manager()){
                         a.Name=@"TEST-PC\Operator";
                         d.users.Items.Add(a);d.users.SelectedIndex=0;
-                        if(d.actions.Length!=11 || !d.actions[0].Enabled)throw new Exception("Form initialization failed");
+                        if(d.actions.Length!=12 || !d.actions[0].Enabled)throw new Exception("Form initialization failed");
                         Capture(d,"Manager.png");
                         ButtonTests(a,target,other);
                         RecoveryTests(a,target);
                     }
                     for(int i=0;i<names.Length;i++){
-                        string branch=@"Software\Microsoft\Windows\CurrentVersion\Policies\"+(i==8?"ActiveDesktop":"Explorer");
+                        string branch=i==11?@"Software\Policies\Microsoft\Windows\Explorer":@"Software\Microsoft\Windows\CurrentVersion\Policies\"+(i==8?"ActiveDesktop":"Explorer");
                         using(var key=target.CreateSubKey(branch)){
                             foreach(int initial in new[]{-1,0}){
                                 if(initial==0)key.SetValue(names[i],0);
@@ -57,7 +57,7 @@ sealed partial class Manager {
                 }
             }
         }finally{Registry.CurrentUser.DeleteSubKeyTree(path,false);}
-        Console.WriteLine("11 registry rules: apply, restore, isolation, conflict and drive read checks passed.");
+        Console.WriteLine("12 registry rules: apply, restore, isolation, conflict and drive read checks passed.");
     }
 }
 }

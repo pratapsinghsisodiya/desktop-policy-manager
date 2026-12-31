@@ -2,7 +2,7 @@
 
 A Windows desktop tool for administrators who need to set or restore individual restrictions on a signed-in user's profile. Built with C# and Windows Forms for Windows x64 and .NET Framework 4.8.
 
-**Status** — 1.7.3 release candidate, unsigned. Windows testing and signing approval are pending. This app changes the Windows registry with administrator privileges. Test on a designated non-production PC before deployment.
+**Status** — 1.7.4 release candidate, unsigned. Windows testing and signing approval are pending. This app changes the Windows registry with administrator privileges. Test on a designated non-production PC before deployment.
 
 ## Private package and audit
 
@@ -83,3 +83,6 @@ Apache License 2.0, see [LICENSE](LICENSE). No activation, subscription or seat 
 
 ### Touch test
 Windows taskbar → Disable requests immediate hiding and registers the per-user sign-in helper. A temporary on-demand task uses the selected interactive Windows account at limited privilege, then is removed. Windows taskbar → Enable removes the sign-in entry and requests restoration. No changes to Windows Personalization are required. Hidden (mask) indicates an empty drawing region on the detected primary taskbar. Fallback only cannot guarantee edge behavior. If helper launch is blocked, open the installed app normally on the selected user's desktop. Sign out and back in if restoration fails. Test edge gestures on actual hardware. The helper is not a security boundary.
+
+### Quick Settings
+Use Remove Quick Settings (Wi-Fi and volume) for the selected user. Restart the PC after applying or restoring the restriction. Microsoft lists Windows 11 22H2 and later on Pro, Enterprise, Education and IoT Enterprise. Test Win+A and the original swipe. The rule does not disable networking or audio, or control the entire taskbar.

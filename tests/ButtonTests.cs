@@ -42,21 +42,21 @@ sealed partial class Manager {
             d.users.Items.Add(a);d.users.SelectedIndex=0;
             Action<int,bool> click=(i,yes)=>{
                 int count=d.prompts;
-                Button b=i<11?d.actions[i]:i==11?d.driveAction:d.taskButton;
-                if(i==12 && b.Text!=(Startup(target)==null?"Disable":"Enable"))throw new Exception("Taskbar action label");
+                Button b=i<12?d.actions[i]:i==12?d.driveAction:d.taskButton;
+                if(i==13 && b.Text!=(Startup(target)==null?"Disable":"Enable"))throw new Exception("Taskbar action label");
                 if(!b.Enabled)throw new Exception("Disabled row "+i);
                 d.approve=yes;b.PerformClick();
                 if(d.prompts!=count+1)throw new Exception("Wrong confirmation count "+i);
             };
             Action<int> expect=mask=>{
-                for(int j=0;j<11;j++){
+                for(int j=0;j<12;j++){
                     int want=(mask&(1<<j))!=0?1:-1;
                     if(State(target,j)!=want||State(other,j)!=-1||Backup(a,j)!=(want==1?-1:2))throw new Exception("Mismatch "+j+" mask "+mask);
                 }
-                if(DriveState(a)!=((mask&2048)!=0?67108863:-1))throw new Exception("Drive mismatch");
-                if(Startup(target)!=((mask&4096)!=0?BarCommand:null) || Startup(other)!=null)throw new Exception("Startup registration mismatch");
+                if(DriveState(a)!=((mask&4096)!=0?67108863:-1))throw new Exception("Drive mismatch");
+                if(Startup(target)!=((mask&8192)!=0?BarCommand:null) || Startup(other)!=null)throw new Exception("Startup registration mismatch");
             };
-            for(int i=0;i<13;i++){
+            for(int i=0;i<14;i++){
                 click(i,false);expect(0);
                 click(i,true);expect(1<<i);
                 d.UpdateRows();
@@ -64,21 +64,21 @@ sealed partial class Manager {
                 click(i,true);expect(0);
             }
             int all=0;
-            for(int i=0;i<13;i++){click(i,true);all|=1<<i;expect(all);}
-            for(int i=0;i<13;i++){int r=(i*5)%13;click(r,true);all&=~(1<<r);expect(all);}
-            if(d.prompts!=78)throw new Exception("Missing click");
+            for(int i=0;i<14;i++){click(i,true);all|=1<<i;expect(all);}
+            for(int i=0;i<14;i++){int r=(i*5)%14;click(r,true);all&=~(1<<r);expect(all);}
+            if(d.prompts!=84)throw new Exception("Missing click");
             using(var stream=System.IO.File.OpenRead(AuditFile))
             using(var zip=new ZipArchive(stream,ZipArchiveMode.Read))
             using(var sheet=zip.GetEntry("xl/worksheets/sheet1.xml").Open()){
                 var doc=XDocument.Load(sheet);
                 var ns=doc.Root.Name.Namespace;
                 var rows=doc.Descendants(ns+"row").Skip(1).Select(row=>row.Elements(ns+"c").Select(c=>c.Value).ToArray()).ToArray();
-                if(rows.Length!=104 || rows.Any(r=>r.Length!=10 || r[4]!="OperatorTest" || r[5]!=a.Name || r[9]!=a.Sid || r[3]=="" || r[0]=="") ||
-                   rows.Count(r=>r[7]=="Enable")!=52 || rows.Count(r=>r[8]=="Requested")!=52 ||
-                   rows.Select(r=>r[6]).Distinct().Count()!=13)throw new Exception("Invalid audit export");
-                Console.WriteLine("104 audit rows verified across all 13 actions.");
+                if(rows.Length!=112 || rows.Any(r=>r.Length!=10 || r[4]!="OperatorTest" || r[5]!=a.Name || r[9]!=a.Sid || r[3]=="" || r[0]=="") ||
+                   rows.Count(r=>r[7]=="Enable")!=56 || rows.Count(r=>r[8]=="Requested")!=56 ||
+                   rows.Select(r=>r[6]).Distinct().Count()!=14)throw new Exception("Invalid audit export");
+                Console.WriteLine("112 audit rows verified across all 14 actions.");
             }
-            Console.WriteLine("78 WinForms clicks passed: isolated registry, injected answers and isolated taskbar startup entries. No desktop enforcement claim.");
+            Console.WriteLine("84 WinForms clicks passed: isolated registry, injected answers and isolated taskbar startup entries. No desktop enforcement claim.");
         }
     }
 }

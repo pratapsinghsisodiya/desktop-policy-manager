@@ -37,7 +37,7 @@ sealed partial class Manager {
                     (int)settings.GetValue("NoDesktop")!=1)throw new Exception("Existing data changed");
                 settings.DeleteValue("NoDesktop");
                 using(var dialog=Welcome(x=>{}))Capture(dialog,"Recovery.png");
-                Console.WriteLine("Recovery checks passed: upgrade, denial, password rotation, prior 104 rows preserved, policy unchanged.");
+                Console.WriteLine("Recovery checks passed: upgrade, denial, password rotation, prior 112 rows preserved, policy unchanged.");
             }
         }finally{File.Delete(file);}
     }
